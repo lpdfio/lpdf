@@ -1,0 +1,119 @@
+<lpdf version="1"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:noNamespaceSchemaLocation="../../schema/lpdf.xsd">
+  <tokens>
+    <colors>
+      <color name="primary" value="#1763cf" />
+      <color name="bg"      value="#f5f7fa" />
+      <color name="accent"  value="#e8f0fc" />
+      <color name="side"    value="#fdf1e3" />
+      <color name="muted"   value="#737373" />
+      <color name="rule"    value="#c5cedb" />
+    </colors>
+  </tokens>
+  <assets>
+    <image name="photo"  src="../assets/images/image-sample.png" />
+    <image name="avatar" src="../assets/images/image-square.png" />
+    <image name="tall"   src="../assets/images/image-tall.png" />
+  </assets>
+  <document size="A4">
+    <meta title="lpdf Showcase — Row stretch" subject="Layout primitives" />
+
+    <section>
+      <layout margin="40pt">
+      <column gap="l">
+
+        <column gap="xs">
+          <text font-size="xxl" font="Helvetica-Bold" color="primary">Row: align="stretch"</text>
+          <text font-size="m" color="muted">Each child of a line is as tall as the tallest child of that line</text>
+        </column>
+
+        <!-- A sidebar beside the content -->
+        <column gap="xs">
+          <text font-size="m" color="muted">A sidebar of a set width beside content that fills the rest</text>
+          <row align="stretch" gap="m">
+            <column width="150pt" background="side" padding="s" gap="xs">
+              <text font="Helvetica-Bold">Contents</text>
+              <text>Overview</text>
+            </column>
+            <column width="fill" background="bg" padding="s" gap="xs">
+              <text font="Helvetica-Bold">Overview</text>
+              <text>The sidebar ends where its words end without stretch. With it, the sidebar reaches down as far as this column, whose text runs to several lines, so both boxes share one bottom edge however long the text grows.</text>
+            </column>
+          </row>
+        </column>
+
+        <!-- Children of fixed widths: start, then stretch -->
+        <column gap="xs">
+          <text font-size="m" color="muted">Children of fixed widths, align="start"</text>
+          <row align="start" gap="s" background="bg" padding="s">
+            <column width="120pt" background="accent" padding="xs"><text>One line</text></column>
+            <column width="120pt" background="accent" padding="xs"><text>Three</text><text>lines</text><text>here</text></column>
+            <column width="120pt" background="accent" padding="xs"><text>Two</text><text>lines</text></column>
+          </row>
+          <text font-size="m" color="muted">The same, align="stretch"</text>
+          <row align="stretch" gap="s" background="bg" padding="s">
+            <column width="120pt" background="accent" padding="xs"><text>One line</text></column>
+            <column width="120pt" background="accent" padding="xs"><text>Three</text><text>lines</text><text>here</text></column>
+            <column width="120pt" background="accent" padding="xs"><text>Two</text><text>lines</text></column>
+          </row>
+          <text font-size="m" color="muted">justify="center", align="stretch"</text>
+          <row align="stretch" justify="center" gap="s" background="bg" padding="s">
+            <column width="120pt" background="accent" padding="xs"><text>One line</text></column>
+            <column width="120pt" background="accent" padding="xs"><text>Two</text><text>lines</text></column>
+          </row>
+        </column>
+
+        <!-- A line laid out at its place: justify between -->
+        <column gap="xs">
+          <text font-size="m" color="muted">justify="between", align="stretch"</text>
+          <row align="stretch" justify="between" background="bg" padding="s">
+            <column width="100pt" background="accent" padding="xs"><text>First</text></column>
+            <column width="100pt" background="accent" padding="xs"><text>Middle</text><text>of three</text></column>
+            <column width="100pt" background="accent" padding="xs"><text>Last</text></column>
+          </row>
+        </column>
+
+        <!-- A row that wraps -->
+        <column gap="xs">
+          <text font-size="m" color="muted">A row that wraps: each line stretches to its own tallest child</text>
+          <row align="stretch" gap="s" background="bg" padding="s">
+            <column width="160pt" background="accent" padding="xs"><text>Line one, short</text></column>
+            <column width="160pt" background="accent" padding="xs"><text>Line one,</text><text>the tallest</text><text>of its line</text></column>
+            <column width="160pt" background="accent" padding="xs"><text>Line one</text></column>
+            <column width="160pt" background="accent" padding="xs"><text>Line two,</text><text>the tallest</text></column>
+            <column width="160pt" background="accent" padding="xs"><text>Line two, short</text></column>
+          </row>
+        </column>
+
+        <!-- What keeps its own height -->
+        <column gap="xs">
+          <text font-size="m" color="muted">A box of a set height and an image keep their size, at the top of the line; a vertical divider spans it</text>
+          <row align="stretch" gap="s" background="bg" padding="s">
+            <column width="100pt" height="24pt" background="side" padding="xs"><text>height="24pt"</text></column>
+            <img name="avatar" width="40pt" />
+            <divider direction="vertical" color="rule" />
+            <column width="fill" background="accent" padding="xs"><text>Four</text><text>lines</text><text>of</text><text>text</text></column>
+          </row>
+        </column>
+
+      </column>
+      </layout>
+    </section>
+
+    <!-- A row split across pages: each part stretches on its own page -->
+    <section>
+      <layout margin="40pt">
+        <frame height="640pt" background="bg"><text font-size="m" color="muted">The row below starts near the foot of the page and goes on to the next. It splits where it would without stretch, and each part is stretched on its own page.</text></frame>
+        <row align="stretch" gap="m">
+          <column width="150pt" background="side" padding="s">
+            <text>The sidebar has fewer words than the content beside it. On the first page both parts end at the same cut; on the next, the sidebar's words end first, and its box still reaches down as far as the content's. The sidebar has fewer words than the content beside it. On the first page both parts end at the same cut; on the next, the sidebar's words end first, and its box still reaches down as far as the content's.</text>
+          </column>
+          <column width="fill" background="bg" padding="s">
+            <text>The keepers of the northern coast kept a record of every evening they lit the lamp. Each entry gives the hour, the weather and the ships that passed before midnight. Most nights the last column stayed empty, and the keepers took some pride in that. In the winter of the great storm the record runs to four pages for a single night. The oil came by boat in spring and autumn, and a late boat meant a careful winter. A keeper's daughter wrote the entries for six years when her father's hands failed. The tower was painted every third summer, white below and red at the gallery. Visitors were few, and the book of their names fills less than a single page. The keepers of the northern coast kept a record of every evening they lit the lamp. Each entry gives the hour, the weather and the ships that passed before midnight. Most nights the last column stayed empty, and the keepers took some pride in that. In the winter of the great storm the record runs to four pages for a single night. The oil came by boat in spring and autumn, and a late boat meant a careful winter. A keeper's daughter wrote the entries for six years when her father's hands failed. The tower was painted every third summer, white below and red at the gallery. Visitors were few, and the book of their names fills less than a single page.</text>
+          </column>
+        </row>
+      </layout>
+    </section>
+  </document>
+</lpdf>
