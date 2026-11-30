@@ -245,6 +245,8 @@ fn showcase_row_split_flags() { run_snapshot("showcase-row-split-flags"); }
 #[test]
 fn showcase_row_split_image() { run_snapshot_with_image("showcase-row-split-image"); }
 #[test]
+fn showcase_row_stretch() { run_snapshot_with_image("showcase-row-stretch"); }
+#[test]
 fn showcase_page_clip() { run_snapshot_with_image("showcase-page-clip"); }
 #[test]
 fn showcase_table() { run_snapshot("showcase-table"); }

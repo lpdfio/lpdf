@@ -1210,8 +1210,8 @@ mod tests {
 
     /// The fixtures of the core's snapshot tests that show the images `photo`, `avatar` and `tall`.
     const IMAGE_FIXTURES: &[&str] = &[
-        "showcase-markdown", "showcase-row-split-image", "showcase-page-clip", "showcase-image-box",
-        "showcase-image-fill", "showcase-columns-insets",
+        "showcase-markdown", "showcase-row-split-image", "showcase-row-stretch", "showcase-page-clip",
+        "showcase-image-box", "showcase-image-fill", "showcase-columns-insets",
     ];
 
     /// The fixtures of the core's snapshot tests whose data is the `.json` file beside them.
