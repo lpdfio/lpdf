@@ -36,6 +36,7 @@ impl RenderPage {
     }
 }
 
+#[derive(Clone)]
 pub enum RenderNode {
     Box(RenderBox),
     Line(RenderLine),
@@ -108,6 +109,7 @@ pub enum TagKind {
 
 /// The place a bookmark marks: an entry of the PDF outline, and a named destination for `href="#id"` links.
 /// It draws nothing.
+#[derive(Clone)]
 pub struct RenderAnchor {
     pub id:       String,
     pub label:    String,
@@ -121,6 +123,7 @@ pub struct RenderAnchor {
 
 /// Where the number of a footnote is drawn. It draws nothing: pagination reads it to leave out the note of a number
 /// that the bottom of the page cuts off (`footnotes`).
+#[derive(Clone)]
 pub struct RenderFootnoteMark {
     /// The footnote's place among those of its flow (`Footnote::index`).
     pub index: u32,
@@ -166,6 +169,7 @@ fn collect_anchors<'a>(
     }
 }
 
+#[derive(Clone)]
 pub struct RenderBarcode {
     pub x:          f32,
     pub y:          f32,
@@ -178,6 +182,7 @@ pub struct RenderBarcode {
     pub tag:        Option<Box<Tag>>,
 }
 
+#[derive(Clone)]
 pub enum RenderedBarcodeKind {
     /// Flat row-major grid of dark (true) / light (false) modules.
     Qr { modules: Vec<bool>, size: u32 },
@@ -189,6 +194,7 @@ pub enum RenderedBarcodeKind {
     Matrix { symbology: &'static str, modules: Vec<bool>, cols: u32, rows: u32 },
 }
 
+#[derive(Clone)]
 pub struct RenderImage {
     pub x: f32,
     pub y: f32,
@@ -240,6 +246,7 @@ impl RenderField {
     }
 }
 
+#[derive(Clone)]
 pub struct RenderBox {
     pub x: f32,
     pub y: f32,
@@ -262,6 +269,7 @@ pub struct RenderBox {
     pub children: Vec<RenderNode>,
 }
 
+#[derive(Clone)]
 pub struct RenderLine {
     pub x1: f32,
     pub y1: f32,
@@ -272,6 +280,7 @@ pub struct RenderLine {
     pub dash: Option<Vec<f32>>,
 }
 
+#[derive(Clone)]
 pub struct RenderText {
     /// Anchor x position. Meaning depends on `text_align`:
     /// - "left"   → left edge of the text run
@@ -294,6 +303,7 @@ pub struct RenderText {
     pub word_gap: f32,
 }
 
+#[derive(Clone)]
 pub struct RenderLink {
     pub url: String,
     pub x: f32,
@@ -309,6 +319,7 @@ pub struct RenderLink {
 
 // ── Canvas primitives ─────────────────────────────────────────────────────────
 
+#[derive(Clone)]
 pub struct RenderCanvasRect {
     pub x: f32,
     pub y: f32,
@@ -322,6 +333,7 @@ pub struct RenderCanvasRect {
     pub shadow: Option<Shadow>,
 }
 
+#[derive(Clone)]
 pub struct RenderCanvasLine {
     pub x1: f32,
     pub y1: f32,
@@ -336,6 +348,7 @@ pub struct RenderCanvasLine {
     pub line_join: u8,
 }
 
+#[derive(Clone)]
 pub struct RenderCanvasEllipse {
     pub cx: f32,
     pub cy: f32,
@@ -349,6 +362,7 @@ pub struct RenderCanvasEllipse {
 }
 
 /// A canvas path using SVG-like command string (M, L, C, Z).
+#[derive(Clone)]
 pub struct RenderCanvasPath {
     pub d: String,
     pub fill: Option<String>,
@@ -363,6 +377,7 @@ pub struct RenderCanvasPath {
 
 /// Bars of one color, as a chart draws them: each a rectangle `[x, y, width, height]`, its top left `x`, `y` from the
 /// top left of the page, all filled with `fill` at once.
+#[derive(Clone)]
 pub struct RenderBars {
     pub fill:  String,
     pub rects: Vec<[f32; 4]>,
@@ -370,6 +385,7 @@ pub struct RenderBars {
 
 /// The line or the area of a series of a chart, in one color: runs of points, each `[x, y]` from the top left of the
 /// page, every point of a run joined to the next. A missing value breaks a line, so a series can have several runs.
+#[derive(Clone)]
 pub struct RenderPolylines {
     pub color: String,
     pub paint: PolylinePaint,
@@ -379,6 +395,7 @@ pub struct RenderPolylines {
 /// The slices of a pie or a donut in one color, around one center: each slice runs clockwise from the angle of its
 /// start to the angle of its end, in radians from the top, between the inner radius, 0 for a pie, and the outer one.
 /// The page's y runs down, so a slice starts at `[x, y - outer]` for the angle 0.
+#[derive(Clone)]
 pub struct RenderSectors {
     pub fill:   String,
     /// `[x, y]` from the top left of the page.
@@ -398,6 +415,7 @@ pub enum PolylinePaint {
     Fill { opacity: f32 },
 }
 
+#[derive(Clone)]
 pub struct RenderCanvasClip {
     pub x: f32,
     pub y: f32,
@@ -406,6 +424,7 @@ pub struct RenderCanvasClip {
     pub border_radius: f32,
 }
 
+#[derive(Clone)]
 pub struct RenderCanvasLayer {
     /// Optional 6-element CTM [a b c d e f] (PDF coordinate space).
     pub transform: Option<[f32; 6]>,

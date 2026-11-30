@@ -3284,6 +3284,142 @@ thread_local! {
     /// of a split grew with the square of the depth of nested columns, and with about its fourth power for a nested
     /// list. Kept, each node is laid out once at each width, and each line of a row asked once.
     static SPLIT_MEMO: RefCell<Option<SplitMemo>> = const { RefCell::new(None) };
+    /// The node `stretched` lays out again as one of `full` height when it is of `auto` height (`laid_out_mode`). It is
+    /// the node itself and not a copy, so that the rows and grids inside it are those `STRETCH_MEMO` keeps.
+    static PROMOTED: Cell<*const Node> = const { Cell::new(std::ptr::null()) };
+    /// The trees of the stretched rows and grids inside the children a stretched line or a grid's row may lay out again,
+    /// while that line or row is laid out (`StretchMemo`).
+    static STRETCH_MEMO: RefCell<Option<StretchMemo>> = const { RefCell::new(None) };
+}
+
+/// The height mode `node` is laid out with: its own, or `full` for an `auto` node that `stretched` lays out again.
+fn laid_out_mode(node: &Node) -> HeightMode {
+    if node.height_mode == HeightMode::Auto && PROMOTED.with(Cell::get) == node as *const Node {
+        HeightMode::Full
+    } else {
+        node.height_mode.clone()
+    }
+}
+
+/// A node laid out as one of `full` height while it lasts (`PROMOTED`), and the one before it after.
+struct Promoted {
+    before: *const Node,
+}
+
+impl Promoted {
+    fn set(node: &Node) -> Promoted {
+        Promoted { before: PROMOTED.with(|promoted| promoted.replace(node as *const Node)) }
+    }
+}
+
+impl Drop for Promoted {
+    fn drop(&mut self) {
+        PROMOTED.with(|promoted| promoted.set(self.before));
+    }
+}
+
+/// Where a kept tree was laid out, but for its y: its x, its width, and the height it was given to fill, which a row
+/// or a grid of `auto` or a set height doesn't read, so it is `None` for one.
+type StretchKey = (u32, u32, Option<u32>);
+
+/// The trees of stretched rows and grids that a stretched line or a grid's row keeps while it lays its children out,
+/// so that laying a child out again to stretch it takes them as they are instead of laying them out again. A stretched
+/// row and a grid lay a child out twice, once to measure it and once to stretch it, so each of them nested in a child
+/// that is laid out again doubled the work below it: a tree kept for the same x, width and height to fill is the one
+/// laying it out again would make, moved to its y. The layout of a node depends on nothing else: the fonts, and the
+/// images that take the text color, are the render's. Only the nodes of the children kept are kept, which stay where
+/// they are while the line is laid out, so no other node can take one of their addresses meanwhile.
+struct StretchMemo {
+    trees: HashMap<*const Node, Vec<(StretchKey, f32, RenderNode, f32)>>,
+}
+
+/// Ends the keeping of the nodes a line started to keep when the line is laid out.
+struct StretchMemoKept {
+    started: Vec<*const Node>,
+}
+
+impl Drop for StretchMemoKept {
+    fn drop(&mut self) {
+        STRETCH_MEMO.with(|memo| {
+            let mut memo = memo.borrow_mut();
+            if let Some(kept) = memo.as_mut() {
+                for node in &self.started {
+                    kept.trees.remove(node);
+                }
+                if kept.trees.is_empty() {
+                    *memo = None;
+                }
+            }
+        });
+    }
+}
+
+impl StretchMemo {
+    /// Keep the trees of the stretched rows and grids inside `children` that will be laid out again to stretch them,
+    /// those whose children take a share of the height (`shares_given_height`), until the guard returned is dropped.
+    fn keep<'a>(children: impl Iterator<Item = &'a Node>) -> StretchMemoKept {
+        #[cfg(test)]
+        if STRETCH_EVERY_CELL.with(Cell::get) {
+            return StretchMemoKept { started: Vec::new() };
+        }
+        let mut started = Vec::new();
+        let mut stack: Vec<&Node> =
+            children.filter(|child| !matches!(child.height_mode, HeightMode::Fixed(_)) && shares_given_height(child)).collect();
+        if stack.is_empty() {
+            return StretchMemoKept { started };
+        }
+        STRETCH_MEMO.with(|memo| {
+            let mut memo = memo.borrow_mut();
+            let kept = memo.get_or_insert_with(|| StretchMemo { trees: HashMap::new() });
+            while let Some(node) = stack.pop() {
+                if lays_a_child_out_twice(node) {
+                    let key = node as *const Node;
+                    if !kept.trees.contains_key(&key) {
+                        kept.trees.insert(key, Vec::new());
+                        started.push(key);
+                    }
+                }
+                stack.extend(&node.children);
+            }
+        });
+        StretchMemoKept { started }
+    }
+
+    fn key(node: &Node, x: f32, avail_w: f32, avail_h: Option<f32>) -> StretchKey {
+        let avail_h = match laid_out_mode(node) {
+            HeightMode::Full | HeightMode::Fill => avail_h.map(f32::to_bits),
+            HeightMode::Auto | HeightMode::Fixed(_) => None,
+        };
+        (x.to_bits(), avail_w.to_bits(), avail_h)
+    }
+
+    /// The tree of `node` laid out at `x`, `y`, `avail_w` wide with `avail_h` to fill, and its height, when it is kept.
+    fn tree(node: &Node, x: f32, y: f32, avail_w: f32, avail_h: Option<f32>) -> Option<(RenderNode, f32)> {
+        STRETCH_MEMO.with(|memo| {
+            let memo = memo.borrow();
+            let trees = memo.as_ref()?.trees.get(&(node as *const Node))?;
+            let key = Self::key(node, x, avail_w, avail_h);
+            trees.iter().find(|(k, ..)| *k == key).map(|(_, at, tree, h)| (shift_y(tree.clone(), y - at), *h))
+        })
+    }
+
+    /// Keep the tree `layout_node` made of `node`, when the node is kept.
+    fn found(node: &Node, x: f32, y: f32, avail_w: f32, avail_h: Option<f32>, tree: &RenderNode, h: f32) {
+        STRETCH_MEMO.with(|memo| {
+            if let Some(trees) = memo.borrow_mut().as_mut().and_then(|kept| kept.trees.get_mut(&(node as *const Node))) {
+                let key = Self::key(node, x, avail_w, avail_h);
+                if !trees.iter().any(|(k, ..)| *k == key) {
+                    trees.push((key, y, tree.clone(), h));
+                }
+            }
+        });
+    }
+}
+
+/// Whether `node` lays a child out twice, to measure it and to stretch it: a row that stretches its children, and a
+/// grid.
+fn lays_a_child_out_twice(node: &Node) -> bool {
+    node.kind == NodeKind::Grid || (node.kind == NodeKind::Row && node.align == Align::Stretch)
 }
 
 #[cfg(test)]
@@ -3366,7 +3502,8 @@ impl SplitMemo {
     /// Keep the height `layout_node` found for `node` laid out `width` wide, while a split keeps what it finds and
     /// the node is of the tree it splits.
     fn found_height(node: &Node, width: f32, h: f32) {
-        if !sized_by_width(node) {
+        // A node `stretched` lays out to fill a height is not at the height its width gives it.
+        if !sized_by_width(node) || laid_out_mode(node) != node.height_mode {
             return;
         }
         SPLIT_MEMO.with(|memo| {
@@ -3426,6 +3563,9 @@ fn layout_node(
 ) -> (RenderNode, f32) {
     count_work();
     crate::deadline::check();
+    if let Some(kept) = StretchMemo::tree(node, x, y, avail_w, avail_h) {
+        return kept;
+    }
     // Resolve actual width from constraint or available
     let (node_w, node_x) = match own_width(node) {
         Some(w) => (w.min(avail_w), x),
@@ -3455,7 +3595,9 @@ fn layout_node(
         with_anchors(rendered, &node.bookmarks, node_x, y, node_w, h)
     };
     SplitMemo::found_height(node, node_w, h);
-    (in_group(rendered, node.ocg, node_x, y, node_w, h), h)
+    let rendered = in_group(rendered, node.ocg, node_x, y, node_w, h);
+    StretchMemo::found(node, x, y, avail_w, avail_h, &rendered, h);
+    (rendered, h)
 }
 
 fn anchor(bookmark: &Bookmark, y: f32) -> RenderNode {
@@ -3494,9 +3636,9 @@ fn with_anchors(rendered: RenderNode, bookmarks: &[Bookmark], x: f32, y: f32, wi
 /// The narrowest a container can be, and the lowest its set height, and still lay out containers inside it: 2.5 mm,
 /// less than a line of 6pt text takes. A smaller one lays out its own box, its leaf content and its empty boxes alone
 /// (`without_inner_containers`). A grid lays out a cell shorter than its row twice when a child inside it takes a
-/// share of the height it is stretched to (`stretched_content`), such as a box of `full` height, so grids nested in
-/// such cells double the work at each level. Such a cell shares its row, so each level halves its width, and the
-/// doubling stops here after about seven levels. Fixed, not an option, as the depth limit is.
+/// share of the height it is stretched to (`stretched_content`), such as a box of `full` height, and takes the grids
+/// and stretched rows inside it as they were laid out the first time (`StretchMemo`). Fixed, not an option, as the
+/// depth limit is.
 const MIN_NESTING_SIZE: f32 = 2.5 * 72.0 / 25.4;
 
 /// Whether `node` holds other nodes in the flow: a box, a link, or a table or a part of one.
@@ -3523,9 +3665,9 @@ fn without_inner_containers(node: &Node, width: f32) -> Option<Node> {
 /// or `fill` height.
 fn inner_height(node: &Node, avail_h: Option<f32>) -> Option<f32> {
     let [pt, _, pb, _] = node.padding;
-    match &node.height_mode {
+    match laid_out_mode(node) {
         HeightMode::Auto => None,
-        HeightMode::Fixed(h) => Some((*h - pt - pb).max(0.0)),
+        HeightMode::Fixed(h) => Some((h - pt - pb).max(0.0)),
         HeightMode::Full | HeightMode::Fill => avail_h.map(|h| (h - pt - pb).max(0.0)),
     }
 }
@@ -3537,8 +3679,8 @@ fn layout_container(
     avail_w: f32,
     avail_h: Option<f32>,
 ) -> (RenderNode, f32) {
-    if let Some(node) = without_inner_containers(node, avail_w) {
-        return layout_container(&node, x, y, avail_w, avail_h);
+    if let Some(small) = without_inner_containers(node, avail_w) {
+        return layout_container(&Node { height_mode: laid_out_mode(node), ..small }, x, y, avail_w, avail_h);
     }
     let [pt, pr, pb, pl] = node.padding;
     let inner_x = x + pl;
@@ -3548,8 +3690,8 @@ fn layout_container(
 
     let (children, content_h) = dispatch_children(node, inner_x, inner_y, inner_w, inner_h);
 
-    let outer_h = match &node.height_mode {
-        HeightMode::Fixed(h) => *h,
+    let outer_h = match laid_out_mode(node) {
+        HeightMode::Fixed(h) => h,
         HeightMode::Full | HeightMode::Fill => avail_h.unwrap_or(content_h + pt + pb),
         HeightMode::Auto => content_h + pt + pb,
     };
@@ -3882,6 +4024,8 @@ fn layout_row(
     if children.is_empty() {
         return (vec![], 0.0);
     }
+    // A child laid out again to stretch it takes the rows and grids inside it as they were laid out the first time.
+    let _kept = (*align == Align::Stretch).then(|| StretchMemo::keep(children.iter()));
 
     // ── Pass 1: break the children into lines ─────────────────────────────────
     let mut lines: Vec<Vec<RowItem>> = Vec::new();
@@ -4054,6 +4198,8 @@ fn layout_grid(
         cols.max(1) as usize
     };
     let col_w = ((avail_w - gap * (cols - 1) as f32) / cols as f32).max(0.0);
+    // A cell laid out again to stretch it takes the rows and grids inside it as they were laid out the first time.
+    let _kept = StretchMemo::keep(children.iter());
 
     let mut nodes = Vec::new();
     let mut total_h = 0.0_f32;
@@ -4098,13 +4244,7 @@ fn stretched(child: &Node, tree: RenderNode, h: f32, x: f32, y: f32, w: f32, lin
     if let Some(justify) = stretched_content(child) {
         return grown_to_fill(tree, &child.kind, &justify, line_h, line_h - h);
     }
-    let promoted;
-    let child: &Node = if child.height_mode == HeightMode::Auto {
-        promoted = Node { height_mode: HeightMode::Full, ..child.clone() };
-        &promoted
-    } else {
-        child
-    };
+    let _promoted = Promoted::set(child);
     layout_node(child, x, y, w, Some(line_h)).0
 }
 
@@ -4205,8 +4345,8 @@ fn layout_link(
     avail_w: f32,
     avail_h: Option<f32>,
 ) -> (RenderNode, f32) {
-    if let Some(node) = without_inner_containers(node, avail_w) {
-        return layout_link(&node, x, y, avail_w, avail_h);
+    if let Some(small) = without_inner_containers(node, avail_w) {
+        return layout_link(&Node { height_mode: laid_out_mode(node), ..small }, x, y, avail_w, avail_h);
     }
     let url = node.url.clone().unwrap_or_default();
     // A link has no padding attribute; the padding is the indent a table of contents gives its entries.
@@ -4215,8 +4355,8 @@ fn layout_link(
         &node.children, x + pl, y + pt, (avail_w - pl - pr).max(0.0), inner_height(node, avail_h),
         node.gap, &node.align, &Justify::Start,
     );
-    let height = match &node.height_mode {
-        HeightMode::Fixed(h) => *h,
+    let height = match laid_out_mode(node) {
+        HeightMode::Fixed(h) => h,
         HeightMode::Full | HeightMode::Fill => avail_h.unwrap_or(content_h + pt + pb),
         HeightMode::Auto => content_h + pt + pb,
     };

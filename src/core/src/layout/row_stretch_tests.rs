@@ -57,8 +57,11 @@ fn work_of(body: &str) -> usize {
 }
 
 /// What holds the next row in a chain of stretched rows (`row_chain`): a box of each kind that keeps its first tree
-/// when it is stretched, moving its content as its `justify` says.
-const HOLDERS: [&str; 7] = ["column", "center", "end", "between", "frame", "link", "link-in-group"];
+/// when it is stretched, moving its content as its `justify` says, and boxes laid out again because something inside
+/// them takes a share of the height, which take the rows inside them as they were first laid out.
+const HOLDERS: [&str; 10] = [
+    "column", "center", "end", "between", "frame", "link", "link-in-group", "full-child", "fill-child", "row-with-divider",
+];
 
 /// The opening and the closing tag of the `holder` of a chain's next row, `width` wide, and what comes before that row
 /// in it.
@@ -72,6 +75,21 @@ fn holder(holder: &str, width: &str) -> (String, &'static str, &'static str) {
         "frame" => (format!(r##"<frame width="{width}" background="#cccccc">"##), "", "</frame>"),
         "link" => (format!(r#"<link href="https://example.com" width="{width}">"#), "", "</link>"),
         "link-in-group" => (format!(r#"<link href="https://example.com" width="{width}" ocg="print">"#), "", "</link>"),
+        "full-child" => (
+            format!(r##"<column width="{width}" background="#cccccc"><column height="full">"##),
+            "",
+            "</column></column>",
+        ),
+        "fill-child" => (
+            format!(r##"<column width="{width}" background="#cccccc"><column height="fill">"##),
+            "",
+            "</column></column>",
+        ),
+        "row-with-divider" => (
+            format!(r##"<row width="{width}" background="#cccccc"><divider direction="vertical" /><column width="fill">"##),
+            "",
+            "</column></row>",
+        ),
         other => panic!("no holder {other}"),
     }
 }
