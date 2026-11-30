@@ -3493,10 +3493,10 @@ fn with_anchors(rendered: RenderNode, bookmarks: &[Bookmark], x: f32, y: f32, wi
 
 /// The narrowest a container can be, and the lowest its set height, and still lay out containers inside it: 2.5 mm,
 /// less than a line of 6pt text takes. A smaller one lays out its own box, its leaf content and its empty boxes alone
-/// (`without_inner_containers`). A grid lays out a cell shorter than its row twice when stretching it to the row moves
-/// what is inside (`only_its_box_grows`), such as a frame that centers its child, so grids nested in such cells double
-/// the work at each level. Such a cell shares its row, so each level halves
-/// its width, and the doubling stops here after about seven levels. Fixed, not an option, as the depth limit is.
+/// (`without_inner_containers`). A grid lays out a cell shorter than its row twice when a child inside it takes a
+/// share of the height it is stretched to (`stretched_content`), such as a box of `full` height, so grids nested in
+/// such cells double the work at each level. Such a cell shares its row, so each level halves its width, and the
+/// doubling stops here after about seven levels. Fixed, not an option, as the depth limit is.
 const MIN_NESTING_SIZE: f32 = 2.5 * 72.0 / 25.4;
 
 /// Whether `node` holds other nodes in the flow: a box, a link, or a table or a part of one.
@@ -4088,15 +4088,15 @@ fn layout_grid(
 /// `child`, laid out `w` wide at `x`, `y` into `tree`, `h` high, stretched to `line_h`, the height of the grid's row
 /// or of the row's line it is in: laid out again with that height to fill, a child of `auto` height taking all of it
 /// as one of `full` height does (only `auto` is promoted: a set, `full` or `fill` height keeps its own mode). A child
-/// that comes out the same keeps `tree` (`same_when_stretched`), and one whose box alone would grow keeps it with its
-/// box `line_h` high (`only_its_box_grows`), so a grid or a row nested in a child is laid out once and each level
-/// doesn't double the work below it.
+/// that comes out the same keeps `tree` (`same_when_stretched`), and one whose box would only grow and move its
+/// content keeps it, grown and moved (`stretched_content`), so a grid or a row nested in a child is laid out once and
+/// each level doesn't double the work below it.
 fn stretched(child: &Node, tree: RenderNode, h: f32, x: f32, y: f32, w: f32, line_h: f32) -> RenderNode {
     if same_when_stretched(child, h, line_h) {
         return tree;
     }
-    if only_its_box_grows(child) {
-        return grown_to(tree, line_h);
+    if let Some(justify) = stretched_content(child) {
+        return grown_to_fill(tree, &child.kind, &justify, line_h, line_h - h);
     }
     let promoted;
     let child: &Node = if child.height_mode == HeightMode::Auto {
@@ -4108,22 +4108,78 @@ fn stretched(child: &Node, tree: RenderNode, h: f32, x: f32, y: f32, w: f32, lin
     layout_node(child, x, y, w, Some(line_h)).0
 }
 
-/// Whether `child` of a grid's row or a row's line, laid out again to fill a height, comes out as its first tree but
-/// for its own box, which is that high: a box that lays its children out the same with or without a height to fill.
-/// A column does when it starts them at its top, and a row, a grid and a table always do, when none of the children
-/// takes a share of the height (`shares_given_height`). A frame centers its child in the height, and a link has no
-/// box of its own to grow, so both are laid out again. Not a child of a set height, which keeps it.
-fn only_its_box_grows(child: &Node) -> bool {
+/// Where `child` of a grid's row or a row's line puts its content when it is laid out again to fill a height, when
+/// that is all that changes: a box, or a link, that lays its children out the same with or without a height to fill,
+/// and moves them down in it as its `justify` says. That is a box none of whose children takes a share of the height
+/// (`shares_given_height`): a column, by its own `justify`, a frame, which centers its child, and a row, a grid, a
+/// table and a link, which start at their top. A column that doesn't start at its top, and a frame, only at `auto`
+/// height, which is as tall as its content, so the height it gets beyond it is what moves the content. `None` for a
+/// child laid out again, and for one of a set height, which keeps it.
+fn stretched_content(child: &Node) -> Option<Justify> {
     #[cfg(test)]
     if STRETCH_EVERY_CELL.with(Cell::get) {
-        return false;
+        return None;
     }
-    let starts_at_top = match child.kind {
-        NodeKind::Column => child.justify == Justify::Start,
-        NodeKind::Row | NodeKind::Grid | NodeKind::Table => true,
-        _ => false,
-    };
-    starts_at_top && !matches!(child.height_mode, HeightMode::Fixed(_)) && !shares_given_height(child)
+    if matches!(child.height_mode, HeightMode::Fixed(_)) || shares_given_height(child) {
+        return None;
+    }
+    let auto = child.height_mode == HeightMode::Auto;
+    match child.kind {
+        NodeKind::Column if child.justify == Justify::Start || auto => Some(child.justify.clone()),
+        NodeKind::Frame if auto => Some(Justify::Center),
+        NodeKind::Row | NodeKind::Grid | NodeKind::Table | NodeKind::Link => Some(Justify::Start),
+        _ => None,
+    }
+}
+
+/// The first tree of a child that `stretched_content` keeps, laid out `extra` lower than `height`, as it comes out
+/// laid out again `height` high. A box is that high, and the children it lays out move down by what `justify` gives
+/// each of `extra`, the anchors of its bookmarks staying at its top. A link is that high, with the boxes its tag or its
+/// group draw around it, and its children stay where they are.
+fn grown_to_fill(tree: RenderNode, kind: &NodeKind, justify: &Justify, height: f32, extra: f32) -> RenderNode {
+    if *kind == NodeKind::Link {
+        return link_grown_to(tree, height);
+    }
+    let RenderNode::Box(mut b) = tree else { return tree };
+    b.height = height;
+    let n = b.children.iter().filter(|child| !matches!(child, RenderNode::Anchor(_))).count();
+    let mut i = 0;
+    b.children = b
+        .children
+        .into_iter()
+        .map(|child| {
+            if matches!(child, RenderNode::Anchor(_)) {
+                return child;
+            }
+            let dy = match justify {
+                Justify::Start => 0.0,
+                Justify::Center => extra / 2.0,
+                Justify::End => extra,
+                Justify::Between if n > 1 => extra * i as f32 / (n - 1) as f32,
+                Justify::Between => 0.0,
+            };
+            i += 1;
+            shift_y(child, dy)
+        })
+        .collect();
+    RenderNode::Box(b)
+}
+
+/// A link's tree `height` high: the link, and the boxes that draw nothing around it, which its tag and its group put
+/// there (`with_tag`, `in_group`), each as high as the link.
+fn link_grown_to(tree: RenderNode, height: f32) -> RenderNode {
+    match tree {
+        RenderNode::Link(mut l) => {
+            l.height = height;
+            RenderNode::Link(l)
+        }
+        RenderNode::Box(mut b) => {
+            b.height = height;
+            b.children = b.children.into_iter().map(|child| link_grown_to(child, height)).collect();
+            RenderNode::Box(b)
+        }
+        other => other,
+    }
 }
 
 /// Whether a cell of a grid's row `row_h` high, or a child of a row's line as high, laid out `h` high, comes out the
