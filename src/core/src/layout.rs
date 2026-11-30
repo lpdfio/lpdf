@@ -17,6 +17,9 @@ mod grow;
 #[path = "layout/row_split_tests.rs"]
 mod row_split_tests;
 #[cfg(test)]
+#[path = "layout/row_stretch_tests.rs"]
+mod row_stretch_tests;
+#[cfg(test)]
 #[path = "layout/footnote_clip_tests.rs"]
 mod footnote_clip_tests;
 #[cfg(test)]
@@ -3921,7 +3924,8 @@ fn layout_row(
 
 /// Lay out a line of children of fixed width, justified start, center or end.
 /// Each child is laid out at the top of the row where line breaking put it, then
-/// moved to its line and its place in it.
+/// moved to its line and its place in it. With `align="stretch"` each child is
+/// stretched to the height of its line (`stretched`) before it is moved.
 #[allow(clippy::too_many_arguments)]
 fn layout_row_line(
     line: &[RowItem],
@@ -3954,7 +3958,8 @@ fn layout_row_line(
         Justify::End    => x + remaining_w,
     };
 
-    for (rn, w, h, layout_x) in laid {
+    for (item, (rn, w, h, layout_x)) in line.iter().zip(laid) {
+        let rn = if *align == Align::Stretch { stretched(item.node, rn, h, layout_x, row_y, w, line_h) } else { rn };
         let dy_align = match align {
             Align::Start | Align::Stretch => 0.0,
             Align::Center => (line_h - h) / 2.0,
@@ -3972,7 +3977,8 @@ fn layout_row_line(
 /// Lay out a line with fill children, or justified between, at its final place.
 /// The fill children share the width the others leave. Without them,
 /// justify="between" puts the first child at the left edge, the last at the right
-/// edge, and the others evenly between.
+/// edge, and the others evenly between. With `align="stretch"` each child is
+/// stretched to the height of the line (`stretched`).
 #[allow(clippy::too_many_arguments)]
 fn layout_row_line_spread(
     line: &[RowItem],
@@ -3993,7 +3999,8 @@ fn layout_row_line_spread(
     let between = n_fill == 0 && *justify == Justify::Between && n > 1;
     let extra_gap = if between { left_w / (n - 1) as f32 } else { 0.0 };
 
-    let mut laid: Vec<(RenderNode, f32)> = Vec::with_capacity(n);
+    // Each child's tree, its height, and where and how wide it was laid out.
+    let mut laid: Vec<(RenderNode, f32, f32, f32)> = Vec::with_capacity(n);
     let mut next_x = x;
     let mut width_before = 0.0_f32;
     let mut prev_end = x;
@@ -4005,7 +4012,8 @@ fn layout_row_line_spread(
             Some(_) if between && i == n - 1 => ((x + avail_w) - w).max(prev_end + gap),
             Some(_) => next_x,
         };
-        laid.push(layout_node(item.node, item_x, y, w, avail_h));
+        let (rn, h) = layout_node(item.node, item_x, y, w, avail_h);
+        laid.push((rn, h, item_x, w));
         next_x = match item.w {
             None => (item_x + w) + gap,
             Some(_) => next_x + (w + gap) + extra_gap,
@@ -4014,8 +4022,11 @@ fn layout_row_line_spread(
         prev_end = item_x + w;
     }
 
-    let line_h = laid.iter().fold(0.0_f32, |acc, (_, h)| acc.max(*h));
-    nodes.extend(laid.into_iter().map(|(rn, h)| shift_y_cross(rn, h, line_h, align)));
+    let line_h = laid.iter().fold(0.0_f32, |acc, (_, h, _, _)| acc.max(*h));
+    nodes.extend(line.iter().zip(laid).map(|(item, (rn, h, item_x, w))| match align {
+        Align::Stretch => stretched(item.node, rn, h, item_x, y, w, line_h),
+        _ => shift_y_cross(rn, h, line_h, align),
+    }));
     line_h
 }
 
@@ -4056,25 +4067,10 @@ fn layout_grid(
             .collect();
         let row_h = laid.iter().fold(0.0_f32, |acc, (_, h)| acc.max(*h));
 
-        // Pass 2: re-layout with avail_h = row_h so every item stretches to row height
-        // (only Auto items are promoted — Fixed/Full/Fill keep their own height mode).
-        // An item that comes out the same keeps its tree from pass 1, so a grid nested in a
-        // cell is laid out once and each level doesn't double the work below it.
+        // Pass 2: every item stretched to the height of the row
         for (j, (child, (tree, h))) in chunk.iter().zip(laid).enumerate() {
-            if same_when_stretched(child, h, row_h) {
-                nodes.push(tree);
-                continue;
-            }
             let cx = x + j as f32 * (col_w + gap);
-            let stretched;
-            let child_ref: &Node = if child.height_mode == HeightMode::Auto {
-                stretched = Node { height_mode: HeightMode::Full, ..child.clone() };
-                &stretched
-            } else {
-                child
-            };
-            let (rn, _) = layout_node(child_ref, cx, row_y, col_w, Some(row_h));
-            nodes.push(rn);
+            nodes.push(stretched(child, tree, h, cx, row_y, col_w, row_h));
         }
 
         row_y += row_h + gap;
@@ -4088,9 +4084,28 @@ fn layout_grid(
     (nodes, total_h)
 }
 
-/// Whether a cell of a grid's row `row_h` high, laid out `h` high with no height to fill, comes out the same laid
-/// out again to fill the row: a cell of a set height that doesn't read the height it is given, or a cell as tall
-/// as the row, which has nothing to stretch to, when nothing inside it takes a share of the height.
+/// `child`, laid out `w` wide at `x`, `y` into `tree`, `h` high, stretched to `line_h`, the height of the grid's row
+/// or of the row's line it is in: laid out again with that height to fill, a child of `auto` height taking all of it
+/// as one of `full` height does (only `auto` is promoted: a set, `full` or `fill` height keeps its own mode). A child
+/// that comes out the same keeps `tree` (`same_when_stretched`), so a grid nested in a cell is laid out once and each
+/// level doesn't double the work below it.
+fn stretched(child: &Node, tree: RenderNode, h: f32, x: f32, y: f32, w: f32, line_h: f32) -> RenderNode {
+    if same_when_stretched(child, h, line_h) {
+        return tree;
+    }
+    let promoted;
+    let child: &Node = if child.height_mode == HeightMode::Auto {
+        promoted = Node { height_mode: HeightMode::Full, ..child.clone() };
+        &promoted
+    } else {
+        child
+    };
+    layout_node(child, x, y, w, Some(line_h)).0
+}
+
+/// Whether a cell of a grid's row `row_h` high, or a child of a row's line as high, laid out `h` high, comes out the
+/// same laid out again to fill the row: a cell of a set height that doesn't read the height it is given, or a cell
+/// as tall as the row, which has nothing to stretch to, when nothing inside it takes a share of the height.
 fn same_when_stretched(cell: &Node, h: f32, row_h: f32) -> bool {
     #[cfg(test)]
     if STRETCH_EVERY_CELL.with(Cell::get) {

@@ -7,7 +7,7 @@
 //
 // Three more checks keep the test honest:
 // - For an enumeration or a boolean, every value but the default has to change the PDF too, so a value the
-//   engine does not implement (row align="stretch") is found as well as a whole attribute.
+//   engine does not implement is found as well as a whole attribute.
 // - What the engine does not use yet is listed in IGNORED and IGNORED_VALUES with the reason, and the test
 //   requires it to stay unused: the day it is implemented the test fails, and the entry goes.
 // - Every attribute of the schema has to be tested, listed in UNTESTED or be a data-binding attribute, and every
@@ -49,10 +49,6 @@ const IGNORED: &[(&str, &str)] = &[
 /// Values of an enumeration the engine does not use yet: `element@attribute=value`, and why. Each has to stay
 /// without effect, like the entries of IGNORED.
 const IGNORED_VALUES: &[(&str, &str)] = &[
-    (
-        "row@align=stretch",
-        "a row does not stretch its children to the height of the line, so stretch places them as start does",
-    ),
     (
         "region@pin=left",
         "the left and right pins are not implemented: the region stays where it is written, as a top one does when it comes first",
