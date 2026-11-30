@@ -235,6 +235,7 @@ Which form of color is for what, and the press profile, bleed and print-only con
 | `orientation` names the shape of the page, on a document and on a section, whatever size the page starts from: `portrait` is taller than wide and `landscape` wider than tall, so a `portrait` section turns the pages of a landscape document upright. A section with its own `size` and no `orientation` takes the size as written | 0.37.0 | [XML schema, orientation](https://lpdf.io/docs/xml/schema/#orientation) |
 | Automatic pagination, with `paginate`: `no`, `break-before`, `break-after`, `keep-next` | 0.24.0 | [Layout, pagination rules](https://lpdf.io/docs/doc/layout/#pagination-rules) |
 | Boxes: `column`, `row`, `grid` of 1 to 12 columns, `frame`, `divider` and `link`, with padding, gaps, backgrounds, borders and rounded corners | 0.26.0 | [Layout](https://lpdf.io/docs/doc/layout/) |
+| A row's children as tall as the tallest child of their line (`align="stretch"`) | 0.39.0 | [Row, children as tall as their line](https://lpdf.io/docs/doc/layout/row/#children-as-tall-as-their-line) |
 | Tables with `fr`, length and `%` columns, striped rows, and a header row that repeats on every page | 0.24.0 | [Table](https://lpdf.io/docs/doc/layout/table/) |
 | `colspan`, `rowspan`, and `keep="with-next"` on a row | 0.29.0 | [Table](https://lpdf.io/docs/doc/layout/table/#spanning-columns) |
 | `auto` table columns, `head-border` and `row-border` | 0.30.0 | [Table](https://lpdf.io/docs/doc/layout/table/#column-width-units) |
