@@ -3355,16 +3355,15 @@ impl Drop for StretchMemoKept {
 }
 
 impl StretchMemo {
-    /// Keep the trees of the stretched rows and grids inside `children` that will be laid out again to stretch them,
-    /// those whose children take a share of the height (`shares_given_height`), until the guard returned is dropped.
+    /// Keep the trees of the stretched rows and grids inside `children` that may be laid out again to stretch them
+    /// (`may_be_laid_out_again`), until the guard returned is dropped.
     fn keep<'a>(children: impl Iterator<Item = &'a Node>) -> StretchMemoKept {
         #[cfg(test)]
         if STRETCH_EVERY_CELL.with(Cell::get) {
             return StretchMemoKept { started: Vec::new() };
         }
         let mut started = Vec::new();
-        let mut stack: Vec<&Node> =
-            children.filter(|child| !matches!(child.height_mode, HeightMode::Fixed(_)) && shares_given_height(child)).collect();
+        let mut stack: Vec<&Node> = children.filter(|child| may_be_laid_out_again(child)).collect();
         if stack.is_empty() {
             return StretchMemoKept { started };
         }
@@ -4323,8 +4322,9 @@ fn link_grown_to(tree: RenderNode, height: f32) -> RenderNode {
 }
 
 /// Whether a cell of a grid's row `row_h` high, or a child of a row's line as high, laid out `h` high, comes out the
-/// same laid out again to fill the row: a cell of a set height that doesn't read the height it is given, or a cell
-/// as tall as the row, which has nothing to stretch to, when nothing inside it takes a share of the height.
+/// same laid out again to fill the row: a cell of a set height that doesn't read the height it is given, a cell that
+/// never reads it (`ignores_given_height`), or a cell as tall as the row, which has nothing to stretch to, when
+/// nothing inside it takes a share of the height.
 fn same_when_stretched(cell: &Node, h: f32, row_h: f32) -> bool {
     #[cfg(test)]
     if STRETCH_EVERY_CELL.with(Cell::get) {
@@ -4332,8 +4332,26 @@ fn same_when_stretched(cell: &Node, h: f32, row_h: f32) -> bool {
     }
     match cell.height_mode {
         HeightMode::Fixed(_) => !reads_given_height(cell),
-        _ => h == row_h && !shares_given_height(cell),
+        _ => ignores_given_height(cell) || (h == row_h && !shares_given_height(cell)),
     }
+}
+
+/// Whether `node` is laid out the same whatever height it is given, at any height of its own: a text, a picture, a
+/// shape, a barcode, a field, a chart and a horizontal divider, which `layout_node` gives no height.
+fn ignores_given_height(node: &Node) -> bool {
+    match node.kind {
+        NodeKind::Text | NodeKind::Img | NodeKind::Shape | NodeKind::Barcode | NodeKind::Field | NodeKind::Chart => true,
+        NodeKind::Divider => !reads_given_height(node),
+        _ => false,
+    }
+}
+
+/// Whether `stretched` may lay `child` out again, its first tree laid aside, as it does unless the child comes out the
+/// same (`same_when_stretched`) or keeps its tree with its content moved (`stretched_content`).
+fn may_be_laid_out_again(child: &Node) -> bool {
+    !matches!(child.height_mode, HeightMode::Fixed(_))
+        && !ignores_given_height(child)
+        && (shares_given_height(child) || stretched_content(child).is_none())
 }
 
 // ── Link ──────────────────────────────────────────────────────────────────────
