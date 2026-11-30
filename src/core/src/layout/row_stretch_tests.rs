@@ -36,6 +36,29 @@ fn tree_of(body: &str, stretch_every_cell: bool) -> String {
     crate::render::pages_to_json(&pages, Value::Null, Value::Null)
 }
 
+/// The work of laying out `body` (`LAYOUT_WORK`).
+fn work_of(body: &str) -> usize {
+    LAYOUT_WORK.with(|work| work.set(0));
+    pages_of(body);
+    LAYOUT_WORK.with(Cell::get)
+}
+
+/// `depth` stretched rows inside each other, each a column that holds the next row, beside a frame taller than that
+/// column, so that every column is stretched. The columns fill their line, or have fixed widths.
+fn row_chain(depth: usize, fill: bool) -> String {
+    let open: String = (0..depth)
+        .map(|level| {
+            let width = if fill { "fill".to_string() } else { format!("{}pt", 500 - 4 * level) };
+            format!(r##"<row align="stretch"><column width="{width}" background="#cccccc">"##)
+        })
+        .collect();
+    let close: String = (0..depth)
+        .rev()
+        .map(|level| format!(r#"</column><frame width="2pt" height="{}pt" /></row>"#, 20 + 10 * (depth - level)))
+        .collect();
+    format!("{open}<text>deep</text>{close}")
+}
+
 /// The nodes of page `page` whose type is `kind`, in the order they are drawn.
 fn nodes_of<'a>(tree: &'a Value, page: usize, kind: &str) -> Vec<&'a Value> {
     fn walk<'a>(v: &'a Value, kind: &str, out: &mut Vec<&'a Value>) {
@@ -261,7 +284,8 @@ fn a_stretched_column_places_its_content_with_its_own_justify() {
 #[test]
 fn a_child_keeps_its_first_tree_only_where_laying_it_out_again_changes_nothing() {
     // Children of each kind: one as tall as the line, one of a set height, one of full height, one with a child of
-    // full height inside, a vertical divider, a picture, a text, a stretched row inside, a grid and a table.
+    // full height inside, a vertical divider, a picture, a text, a column that centers its content, a frame, a link,
+    // a stretched row inside, a grid and a table with backgrounds.
     let body = format!(
         r##"<row align="stretch" gap="4pt">
             {tall}
@@ -271,16 +295,42 @@ fn a_child_keeps_its_first_tree_only_where_laying_it_out_again_changes_nothing()
             <divider direction="vertical" />
             <img name="logo" width="20pt" height="20pt" />
             <text width="30pt">Text</text>
-            <row width="80pt" align="stretch">{a}{b}</row>
-            <grid width="60pt" cols="2"><text>A</text><text>B</text></grid>
-            <table width="60pt" cols="auto auto"><tr><td><text>A</text></td><td><text>B</text></td></tr></table>
+            <column width="40pt" justify="center" background="#cccccc"><text>Mid</text></column>
+            <frame width="40pt" background="#cccccc"><text>F</text></frame>
+            <link href="https://example.com" width="40pt"><text>L</text></link>
+            <row width="80pt" align="stretch" background="#cccccc">{a}{b}</row>
+            <grid width="60pt" cols="2" background="#cccccc"><text>A</text><text>B</text></grid>
+            <table width="60pt" cols="auto auto" background="#cccccc"><tr><td><text>A</text></td><td><text>B</text></td></tr></table>
         </row>
-        <row align="stretch" gap="4pt">{tall}<column width="fill" background="#cccccc"><text>Fill</text></column></row>"##,
+        <row align="stretch" gap="4pt">{tall}<column width="fill" background="#cccccc"><text>Fill</text></column></row>
+        {fill_chain}{fixed_chain}"##,
         tall = column("60pt", "#aa0000", 5),
         a = column("40pt", "#00aa00", 1),
         b = column("40pt", "#0000aa", 2),
+        fill_chain = row_chain(4, true),
+        fixed_chain = row_chain(4, false),
     );
     assert_eq!(tree_of(&body, false), tree_of(&body, true));
+}
+
+#[test]
+fn nested_stretched_rows_take_work_that_grows_with_their_depth() {
+    // Laid out again at each level, the work would grow about four times a level.
+    for fill in [true, false] {
+        let (shallow, deep) = (work_of(&row_chain(12, fill)), work_of(&row_chain(16, fill)));
+        assert!((deep as f64) < 1.5 * shallow as f64, "fill {fill}: {deep} steps at 16 levels, {shallow} at 12");
+    }
+}
+
+#[test]
+fn every_column_of_nested_stretched_rows_is_as_tall_as_its_line() {
+    let tree = render(&row_chain(4, true));
+    let heights: Vec<f64> = boxes(&tree, 0, "#cccccc").iter().map(|b| b.h).collect();
+    assert_eq!(heights.len(), 4);
+    for (level, h) in heights.iter().enumerate() {
+        let frame = 20.0 + 10.0 * (4 - level) as f64;
+        assert!(close(*h, frame), "the column of level {level} is {h} high, not its frame's {frame}");
+    }
 }
 
 // ── A row split across pages ──────────────────────────────────────────────────

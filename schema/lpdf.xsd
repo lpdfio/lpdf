@@ -373,7 +373,7 @@
     </xs:restriction>
   </xs:simpleType>
 
-  <!-- cross-axis alignment (a column also supports stretch) -->
+  <!-- cross-axis alignment of a column and a row -->
   <xs:simpleType name="BoxAlign">
     <xs:annotation>
       <xs:documentation>The values of the `align` attribute of a column and a row: how the children sit across the box.</xs:documentation>

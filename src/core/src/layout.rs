@@ -3493,8 +3493,9 @@ fn with_anchors(rendered: RenderNode, bookmarks: &[Bookmark], x: f32, y: f32, wi
 
 /// The narrowest a container can be, and the lowest its set height, and still lay out containers inside it: 2.5 mm,
 /// less than a line of 6pt text takes. A smaller one lays out its own box, its leaf content and its empty boxes alone
-/// (`without_inner_containers`). A grid lays out a cell shorter than its row twice, the second time stretched to the
-/// row, so grids nested in such cells double the work at each level. Such a cell shares its row, so each level halves
+/// (`without_inner_containers`). A grid lays out a cell shorter than its row twice when stretching it to the row moves
+/// what is inside (`only_its_box_grows`), such as a frame that centers its child, so grids nested in such cells double
+/// the work at each level. Such a cell shares its row, so each level halves
 /// its width, and the doubling stops here after about seven levels. Fixed, not an option, as the depth limit is.
 const MIN_NESTING_SIZE: f32 = 2.5 * 72.0 / 25.4;
 
@@ -4087,11 +4088,15 @@ fn layout_grid(
 /// `child`, laid out `w` wide at `x`, `y` into `tree`, `h` high, stretched to `line_h`, the height of the grid's row
 /// or of the row's line it is in: laid out again with that height to fill, a child of `auto` height taking all of it
 /// as one of `full` height does (only `auto` is promoted: a set, `full` or `fill` height keeps its own mode). A child
-/// that comes out the same keeps `tree` (`same_when_stretched`), so a grid nested in a cell is laid out once and each
-/// level doesn't double the work below it.
+/// that comes out the same keeps `tree` (`same_when_stretched`), and one whose box alone would grow keeps it with its
+/// box `line_h` high (`only_its_box_grows`), so a grid or a row nested in a child is laid out once and each level
+/// doesn't double the work below it.
 fn stretched(child: &Node, tree: RenderNode, h: f32, x: f32, y: f32, w: f32, line_h: f32) -> RenderNode {
     if same_when_stretched(child, h, line_h) {
         return tree;
+    }
+    if only_its_box_grows(child) {
+        return grown_to(tree, line_h);
     }
     let promoted;
     let child: &Node = if child.height_mode == HeightMode::Auto {
@@ -4101,6 +4106,24 @@ fn stretched(child: &Node, tree: RenderNode, h: f32, x: f32, y: f32, w: f32, lin
         child
     };
     layout_node(child, x, y, w, Some(line_h)).0
+}
+
+/// Whether `child` of a grid's row or a row's line, laid out again to fill a height, comes out as its first tree but
+/// for its own box, which is that high: a box that lays its children out the same with or without a height to fill.
+/// A column does when it starts them at its top, and a row, a grid and a table always do, when none of the children
+/// takes a share of the height (`shares_given_height`). A frame centers its child in the height, and a link has no
+/// box of its own to grow, so both are laid out again. Not a child of a set height, which keeps it.
+fn only_its_box_grows(child: &Node) -> bool {
+    #[cfg(test)]
+    if STRETCH_EVERY_CELL.with(Cell::get) {
+        return false;
+    }
+    let starts_at_top = match child.kind {
+        NodeKind::Column => child.justify == Justify::Start,
+        NodeKind::Row | NodeKind::Grid | NodeKind::Table => true,
+        _ => false,
+    };
+    starts_at_top && !matches!(child.height_mode, HeightMode::Fixed(_)) && !shares_given_height(child)
 }
 
 /// Whether a cell of a grid's row `row_h` high, or a child of a row's line as high, laid out `h` high, comes out the
