@@ -420,7 +420,7 @@ Data is JSON bound to an XML document, as an option of the render call. Docs: [D
 
 | Supported | Since | Docs |
 |---|---|---|
-| `data-value` fills in a text, a code or a barcode's data, `data-source` repeats an element for each item of a list, and `data-if` and `data-if-not` show or hide it | 0.24.0 | [Data binding](https://lpdf.io/docs/data/binding/) |
+| `data-value` fills in a text or a barcode's data, `data-source` repeats an element for each item of a list, and `data-if` and `data-if-not` show or hide it | 0.24.0 | [Data binding](https://lpdf.io/docs/data/binding/) |
 | `data-value`, `data-if` and `data-if-not` in a layer | 0.27.0 | [Layer, data in a layer](https://lpdf.io/docs/doc/layer/#data-in-a-layer) |
 | Attributes from data: `data-href`, `data-name`, `data-color`, `data-background` and `data-fill` | 0.30.0 | [Data binding, attributes from data](https://lpdf.io/docs/data/binding/#attributes-from-data) |
 | `data-label`, the label of a chart's series or category | 0.39.0 | [Chart, from the data](https://lpdf.io/docs/doc/layout/chart/#from-the-data) |
@@ -430,7 +430,7 @@ Data is JSON bound to an XML document, as an option of the render call. Docs: [D
 | Values under a prefix, beside the data: `invoice:seller.name`, the values `LCrossIndustryInvoice` reads from an invoice | 0.36.0 | [Data binding, values under a prefix](https://lpdf.io/docs/data/binding/#values-under-a-prefix) |
 
 - Data applies when the document rendered is XML.
-- Each element takes its own data attributes, which [The attributes](https://lpdf.io/docs/data/binding/#the-attributes) lists: `data-value` where the element shows a value, in a text, a code, a barcode, a chart's value and a Markdown's content, and in a layer's `text-at` and `barcode-at`; `data-source`, `data-if` and `data-if-not` on every element of the layout; and each attribute from data on the elements [Attributes from data](https://lpdf.io/docs/data/binding/#attributes-from-data) lists. A name that starts with `data-` and that the element doesn't take is refused with an error that names it and lists the data attributes the element takes, such as a misspelt `data-vlaue`, or a `data-value` on a `column` or an `img`, which show no value of their own.
+- Each element takes its own data attributes, which [The attributes](https://lpdf.io/docs/data/binding/#the-attributes) lists: `data-value` where the element shows a value, in a text, a code, a barcode, a chart's value and a Markdown's content, and in a layer's `text-at` and `barcode-at`; `data-source`, `data-if` and `data-if-not` on every element of the layout but a `bookmark`; and each attribute from data on the elements [Attributes from data](https://lpdf.io/docs/data/binding/#attributes-from-data) lists. A name that starts with `data-` and that the element doesn't take is refused with an error that names it and lists the data attributes the element takes, such as a misspelt `data-vlaue`, or a `data-value` on a `column` or an `img`, which show no value of their own.
 - `data-source` on a layer's element is refused.
 - A path whose prefix has nothing bound under it leaves its element as the document wrote it, as a render with no data does.
 - An attribute from data takes a string, checked as the attribute is, and `data-label` a number too. Refused: a value that is not a string, a color that does not read, and an image the document does not declare. `data-name` picks among the declared images: the data can't bring a new one.
