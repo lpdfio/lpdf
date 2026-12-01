@@ -355,6 +355,7 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 |---|---|---|
 | Layers: drawing at exact positions, under or over the flow, on every page or on the pages a scope names, with `opacity` and a `transform` | 0.27.0 | [Layer](https://lpdf.io/docs/doc/layer/) |
 | In a layer: `rect`, `circle`, `ellipse`, `line`, `path` with SVG path data, `text-at`, `img-at` and `barcode-at`, placed by coordinates or by one of nine anchor points | 0.27.0 | [Layer, elements](https://lpdf.io/docs/doc/layer/#elements) |
+| A layer's `path` reads SVG path data as a design tool writes it: compact (`M10 20L30 40`) or spaced, absolute or relative, with `M`, `L`, `H`, `V`, `C`, `S`, `Q`, `T` and `Z` | 0.39.0 | [Path, path data](https://lpdf.io/docs/doc/layer/path/#path-data) |
 | Shapes in the flow: `rect`, `circle` and `ellipse` | 0.29.0 | [Shape](https://lpdf.io/docs/doc/layout/shape/) |
 | `opacity` on a box, which fades the box and everything in it as one | 0.28.0 | [Layout, opacity](https://lpdf.io/docs/doc/layout/#opacity) |
 | Drop shadows on boxes and on a layer's shapes | 0.28.0 | [Layout, shadow](https://lpdf.io/docs/doc/layout/#shadow) |
@@ -362,7 +363,12 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 | Ruled and squared pages: lines by a step or by a count, drawn under everything else on a section's pages | 0.33.0 | [Rulings](https://lpdf.io/docs/xml/schema/#rulings) |
 | SVG images, drawn as vector | 0.35.0 | [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg) |
 
-- A `transform` is `translate`, `scale`, `rotate` or `matrix`, in plain numbers of points.
+- A `transform` is `translate`, `scale`, `rotate` or `matrix`, in plain
+  numbers of points. Any other form, a number with a unit and two
+  transforms in one are refused with an error that names the transform.
+- An arc in a path (`A`, `a`) is refused with an error that names it: draw
+  it with `C` curves. Path data that can't be read, a number with a unit
+  among it, is refused with the character where it stops.
 - A shadow is hard, with no blur.
 - In a layer, `opacity` is set on the `<layer>`. On a layer's shape or `-at` element it is refused.
 - A layer holds no flow elements and no other layer: a `<text>`, an `<img>` or a `<barcode>` in a layer is refused.

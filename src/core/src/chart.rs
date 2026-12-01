@@ -10,6 +10,7 @@
 //! node of runs of points (`RenderPolylines`), and the slices of a pie or a donut as one node of arcs for each color
 //! (`RenderSectors`).
 
+use crate::angles::sin_cos;
 use crate::layout::{text_width, ELLIPSIS};
 use crate::parse::{Attrs, Detail, Node, NodeKind};
 use crate::render::{
@@ -1533,30 +1534,6 @@ fn draw_sparkline(spec: &ChartSpec, data: &ChartData, area: (f32, f32, f32, f32)
         [px, y + inset + (height - 2.0 * inset) * ((high - value) / (high - low)) as f32]
     };
     draw_line(spec.line_color.as_deref().unwrap_or(PALETTE[0]), line_width, runs_of(&values, point), out);
-}
-
-/// The sine and the cosine of `angle` radians, worked out with arithmetic alone: the angle's quarter turns, and a
-/// series for the rest, which is at most an eighth of a turn from zero. The `sin` and `cos` of a platform's libm round
-/// their last digit differently from one build to the next, and the WASI build's moved a coordinate of a donut's PDF by
-/// 0.001 from the native one's, so the same document gave a different file. Addition, multiplication and division are
-/// the same everywhere, so the arcs are too.
-fn sin_cos(angle: f32) -> (f64, f64) {
-    use std::f64::consts::FRAC_PI_2;
-    let angle = f64::from(angle);
-    let quarters = (angle / FRAC_PI_2 + 0.5).floor();
-    let rest = angle - quarters * FRAC_PI_2;
-    let square = rest * rest;
-    let sin = rest * (1.0 - square / 6.0 * (1.0 - square / 20.0 * (1.0 - square / 42.0 * (1.0 - square / 72.0
-        * (1.0 - square / 110.0 * (1.0 - square / 156.0))))));
-    let cos = 1.0 - square / 2.0 * (1.0 - square / 12.0 * (1.0 - square / 30.0 * (1.0 - square / 56.0
-        * (1.0 - square / 90.0 * (1.0 - square / 132.0 * (1.0 - square / 182.0))))));
-    // The sine and the cosine of the quarter turns, which are 0, 1 or -1.
-    match (quarters as i64).rem_euclid(4) {
-        0 => (sin, cos),
-        1 => (cos, -sin),
-        2 => (-sin, -cos),
-        _ => (-cos, sin),
-    }
 }
 
 /// The point at `angle` on the circle of `radius`, from its center with y down: the angle runs clockwise from the top,

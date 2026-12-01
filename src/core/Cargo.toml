@@ -56,6 +56,10 @@ usvg = { version = "=0.49.0", default-features = false }
 # the entities (`svg_entities.rs`) reads a DOCTYPE as this version's tokenizer does, so a new version is read again
 # against it first
 roxmltree21 = { package = "roxmltree", version = "=0.21.2" }
+# The path data reader `usvg` builds on, at the version the lock gives it, so the build holds no second copy: a layer's
+# `path` is checked with its parser when the document is read (`canvas.rs`) and drawn from its simplifying parser's
+# segments (`pdf.rs`). Pinned exactly: the commands it reads are what the docs list
+svgtypes = "=0.16.2"
 
 # The JS build has no OS random source: lopdf's getrandom takes the browser's and Node's `crypto.getRandomValues`
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]

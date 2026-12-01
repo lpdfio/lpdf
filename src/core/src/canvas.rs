@@ -296,53 +296,105 @@ fn parse_canvas_box_position(
     }
 }
 
-/// Parse a transform string such as `"translate(10pt 20pt)"`, `"scale(2)"`,
-/// `"rotate(45 297.64 421)"`, or `"matrix(a b c d e f)"` into a 6-element CTM.
-/// Numbers may be separated by commas or whitespace.  Returns `None` for
-/// the identity (no-op) transform or unrecognised strings.
-fn parse_transform(s: &str) -> Option<[f32; 6]> {
-    fn nums(inner: &str) -> Vec<f32> {
-        inner
-            .split(|c: char| c == ',' || c.is_whitespace())
-            .filter(|t| !t.is_empty())
-            .filter_map(parse_number)
-            .collect()
+/// The forms a layer's `transform` takes, for its errors.
+const TRANSFORM_FORMS: &str = "translate(x y), scale(x y), rotate(angle cx cy) or matrix(a b c d e f)";
+
+/// Read a layer's `transform`: one of `translate`, `scale`, `rotate` and `matrix`, its numbers plain and separated
+/// by commas or spaces, into a 6-element CTM. `None` for one that changes nothing. Anything else is an error that
+/// names it, since a layer drawn in the wrong place without a word is what the engine doesn't do: a number with a
+/// unit (`translate(10pt 20pt)`), another function (`skewX(30)`), a list of two.
+fn parse_transform(s: &str) -> Result<Option<[f32; 6]>, String> {
+    let invalid = |why: String| format!("invalid transform '{s}': {why}");
+    let (name, inner) = s.trim()
+        .split_once('(')
+        .and_then(|(name, rest)| Some((name.trim(), rest.trim_end().strip_suffix(')')?)))
+        .ok_or_else(|| invalid(format!("a transform is {TRANSFORM_FORMS}")))?;
+    if inner.contains(['(', ')']) {
+        return Err(invalid("a layer takes one transform: write two as one matrix".into()));
     }
-    let s = s.trim();
-    if s.starts_with("matrix(") {
-        let inner = &s["matrix(".len()..s.len() - 1];
-        let p = nums(inner);
-        if p.len() == 6 { return Some([p[0], p[1], p[2], p[3], p[4], p[5]]); }
-    } else if s.starts_with("translate(") {
-        let inner = &s["translate(".len()..s.len() - 1];
-        let p = nums(inner);
-        let tx = p.first().copied().unwrap_or(0.0);
-        let ty = p.get(1).copied().unwrap_or(0.0);
-        if tx != 0.0 || ty != 0.0 { return Some([1.0, 0.0, 0.0, 1.0, tx, ty]); }
-    } else if s.starts_with("scale(") {
-        let inner = &s["scale(".len()..s.len() - 1];
-        let p = nums(inner);
-        let sx = p.first().copied().unwrap_or(1.0);
-        let sy = p.get(1).copied().unwrap_or(sx);
-        if (sx - 1.0).abs() > 1e-6 || (sy - 1.0).abs() > 1e-6 {
-            return Some([sx, 0.0, 0.0, sy, 0.0, 0.0]);
-        }
-    } else if s.starts_with("rotate(") {
-        let inner = &s["rotate(".len()..s.len() - 1];
-        let p = nums(inner);
-        let deg = p.first().copied().unwrap_or(0.0);
-        if deg.abs() > 1e-6 {
-            let cx  = p.get(1).copied().unwrap_or(0.0);
-            let cy  = p.get(2).copied().unwrap_or(0.0);
-            let rad = deg.to_radians();
-            let cos = rad.cos();
-            let sin = rad.sin();
-            let e = cx - cx * cos + cy * sin;
-            let f = cy - cx * sin - cy * cos;
-            return Some([cos, sin, -sin, cos, e, f]);
+    let p = inner
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|t| !t.is_empty())
+        .map(|t| parse_number(t).ok_or_else(|| invalid(format!("'{t}' is not a number: a transform's numbers are plain, with no unit"))))
+        .collect::<Result<Vec<f32>, String>>()?;
+    let ctm = match (name, p.as_slice()) {
+        ("matrix", &[a, b, c, d, e, f]) => [a, b, c, d, e, f],
+        ("translate", &[tx])           => [1.0, 0.0, 0.0, 1.0, tx, 0.0],
+        ("translate", &[tx, ty])       => [1.0, 0.0, 0.0, 1.0, tx, ty],
+        ("scale", &[sx])               => [sx, 0.0, 0.0, sx, 0.0, 0.0],
+        ("scale", &[sx, sy])           => [sx, 0.0, 0.0, sy, 0.0, 0.0],
+        ("rotate", &[deg])             => rotation(deg, 0.0, 0.0),
+        ("rotate", &[deg, cx, cy])     => rotation(deg, cx, cy),
+        ("matrix", _)    => return Err(invalid("matrix takes six numbers, a b c d e f".into())),
+        ("translate", _) => return Err(invalid("translate takes x, or x and y".into())),
+        ("scale", _)     => return Err(invalid("scale takes one factor, or one across and one down".into())),
+        ("rotate", _)    => return Err(invalid("rotate takes an angle, or an angle and the point cx cy it turns around".into())),
+        _ => return Err(invalid(format!("a layer doesn't read {name}: a transform is {TRANSFORM_FORMS}"))),
+    };
+    Ok((ctm != [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]).then_some(ctm))
+}
+
+/// The CTM that turns by `deg` degrees around `cx`, `cy`, with the engine's own sine and cosine, so every build
+/// writes the same numbers. The angle is taken within a turn first, which is exact, so a huge one stays finite.
+fn rotation(deg: f32, cx: f32, cy: f32) -> [f32; 6] {
+    let (sin, cos) = crate::angles::sin_cos((deg % 360.0).to_radians());
+    let (sin, cos) = (sin as f32, cos as f32);
+    let e = cx - cx * cos + cy * sin;
+    let f = cy - cx * sin - cy * cos;
+    [cos, sin, -sin, cos, e, f]
+}
+
+/// The commands a layer's path reads, for its errors.
+const PATH_COMMANDS: &str = "M, L, H, V, C, S, Q, T and Z, or m, l, h, v, c, s, q, t and z for relative numbers";
+
+/// Check a path's data as `emit_svg_path` (`pdf.rs`) draws it: the commands of `PATH_COMMANDS`, each followed by its
+/// numbers, compact (`M10 20L30 40`) or spaced, from a first M. Anything else is an error that names the character
+/// it can't read. An arc (`A`, `a`) is an error that names it: drawing one takes a sine and a cosine, which the
+/// platform's libm rounds differently from one build to the next, so the same document would give another file. A
+/// point too far out for the page's numbers is an error too.
+pub(crate) fn check_path_data(d: &str) -> Result<(), String> {
+    for segment in svgtypes::PathParser::from(d) {
+        match segment {
+            Ok(svgtypes::PathSegment::EllipticalArc { abs, .. }) => {
+                let command = if abs { 'A' } else { 'a' };
+                return Err(format!(
+                    "the path data has an arc ({command}), which a layer doesn't draw: write it as curves, with C"
+                ));
+            }
+            Ok(_) => {}
+            Err(error) => return Err(unreadable_path_data(d, &error)),
         }
     }
-    None
+    // With no arc, the simplifying parser only adds and multiplies: it gives each point as the drawing will.
+    for segment in svgtypes::SimplifyingPathParser::from(d).map_while(Result::ok) {
+        use svgtypes::SimplePathSegment as Segment;
+        let numbers = match segment {
+            Segment::MoveTo { x, y } | Segment::LineTo { x, y } => [x, y, 0.0, 0.0, 0.0, 0.0],
+            Segment::CurveTo { x1, y1, x2, y2, x, y } => [x1, y1, x2, y2, x, y],
+            Segment::Quadratic { x1, y1, x, y } => [x1, y1, x, y, 0.0, 0.0],
+            Segment::ClosePath => [0.0; 6],
+        };
+        if let Some(number) = numbers.into_iter().find(|number| !(*number as f32).is_finite()) {
+            return Err(format!("the path data reaches {number:e}, past the largest number a page holds"));
+        }
+    }
+    Ok(())
+}
+
+/// The error for path data that `svgtypes` can't read: the character where it stops and the text from there.
+fn unreadable_path_data(d: &str, error: &svgtypes::Error) -> String {
+    let at = match *error {
+        svgtypes::Error::UnexpectedData(at) | svgtypes::Error::InvalidNumber(at) => at,
+        _ => return format!("the path data ends in the middle of a command: it is {PATH_COMMANDS}, each with its numbers"),
+    };
+    let rest: String = d.chars().skip(at.saturating_sub(1)).take(12).collect();
+    let preceded_by_digit = at >= 2 && d.chars().nth(at - 2).is_some_and(|c| c.is_ascii_digit() || c == '.');
+    let why = if preceded_by_digit && ["pt", "mm", "cm", "in", "px", "%"].iter().any(|unit| rest.starts_with(unit)) {
+        "its numbers are plain, in points, with no unit".to_string()
+    } else {
+        format!("it is {PATH_COMMANDS}, each with its numbers, from a first M")
+    };
+    format!("the path data can't be read at character {at}, at '{rest}': {why}")
 }
 
 fn opt_canvas_color(
@@ -426,6 +478,7 @@ fn parse_canvas_line(elem: &roxmltree::Node, tokens: &Tokens) -> Result<CanvasPr
 
 fn parse_canvas_path(elem: &roxmltree::Node, tokens: &Tokens) -> Result<CanvasPrimitive, String> {
     let d            = elem.attribute("d").unwrap_or("").to_string();
+    check_path_data(&d)?;
     let fill         = opt_canvas_fill(elem, tokens)?;
     let stroke       = opt_canvas_color(elem, "stroke", tokens)?;
     let fill_rule    = elem.attribute("fill-rule").map(parse_fill_rule).transpose()?;
@@ -500,7 +553,7 @@ pub(crate) fn parse_layer_elem(elem: &roxmltree::Node, ctx: &LayerContext) -> Re
     let opacity = elem.attribute("opacity")
         .map(|v| v.parse::<f32>().map_err(|_| located(format!("invalid layer opacity '{v}'"))))
         .transpose()?;
-    let transform = elem.attribute("transform").and_then(parse_transform);
+    let transform = elem.attribute("transform").map(parse_transform).transpose().map_err(located)?.flatten();
     let clip = elem.attribute("clip").map(parse_clip).transpose().map_err(located)?;
 
     // Its text-at take what the layer sets for text over what the section gives it.
@@ -533,7 +586,7 @@ pub(crate) fn parse_tree_layer(json: &serde_json::Value, ctx: &LayerContext) -> 
     let opacity = jattr(json, "opacity")
         .map(|v| v.parse::<f32>().map_err(|_| format!("invalid layer opacity '{v}'")))
         .transpose()?;
-    let transform = jattr(json, "transform").and_then(parse_transform);
+    let transform = jattr(json, "transform").map(parse_transform).transpose().map_err(|e| format!("layer: {e}"))?.flatten();
     let clip = jattr(json, "clip").map(parse_clip).transpose().map_err(|e| format!("layer: {e}"))?;
 
     // Its text-at take what the layer sets for text over what the section gives it.
@@ -664,7 +717,10 @@ fn parse_tree_canvas_primitive(json: &serde_json::Value, ctx: &LayerContext) -> 
             ocg:          get_ocg()?,
         })),
         "path" => Ok(CanvasPrimitive::Path(CanvasPath {
-            d:            get_attr("d").unwrap_or("").to_string(),
+            d:            get_attr("d").map(|d| check_path_data(d).map(|()| d.to_string()))
+                .transpose()
+                .map_err(|e| format!("path: {e}"))?
+                .unwrap_or_default(),
             fill:         get_fill()?,
             stroke:       get_color("stroke")?,
             fill_rule:    get_attr("fill-rule").map(parse_fill_rule).transpose()?,
@@ -902,6 +958,25 @@ mod tests {
             kind: ShapeKind::Checkbox, fill: None, stroke: Some("#737373".into()), stroke_width: Some(1.0),
             stroke_dash: None, tick: tick.map(str::to_string),
         }
+    }
+
+    #[test]
+    fn a_rotation_takes_the_engines_sine_and_cosine_at_every_half_degree() {
+        // The platform's sin and cos differ from them in the last digit at some of these angles.
+        for step in 0..720 {
+            let deg = step as f32 / 2.0;
+            let (sin, cos) = crate::angles::sin_cos(deg.to_radians());
+            let (sin, cos) = (sin as f32, cos as f32);
+            let [a, b, c, d, _, _] = rotation(deg, 0.0, 0.0);
+            assert_eq!([a, b, c, d], [cos, sin, -sin, cos], "{deg}");
+        }
+    }
+
+    #[test]
+    fn a_huge_rotation_turns_as_its_angle_within_a_turn_does() {
+        let huge = rotation(1e30, 100.0, 100.0);
+        assert!(huge.iter().all(|n| n.is_finite()), "{huge:?}");
+        assert_eq!(huge, rotation(1e30_f32 % 360.0, 100.0, 100.0));
     }
 
     #[test]

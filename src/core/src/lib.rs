@@ -1,5 +1,6 @@
 pub mod codegen;
 mod aes256;
+mod angles;
 mod attachments;
 mod attr_types;
 mod barcode;
@@ -1135,6 +1136,9 @@ mod spot_render_tests;
 
 #[cfg(test)]
 mod length_unit_tests;
+
+#[cfg(test)]
+mod layer_path_tests;
 
 #[cfg(test)]
 mod grow_render_tests;
