@@ -4513,12 +4513,11 @@ fn check_radio_button(node: &ParsedNode, a: &impl Attrs) -> Result<(), String> {
             "the radio button '{name}' has no group: give the buttons of one choice the same group, such as group=\"plan\""
         ));
     }
-    for (attribute, kinds) in [
-        ("background", "a text field, a dropdown, a checkbox or a button"),
-        ("border", "a text field, a dropdown or a checkbox"),
-    ] {
+    for attribute in ["background", "border"] {
         if a.get(attribute).is_some() {
-            return Err(format!("{attribute} is for {kinds}, and the field '{name}' is a radio button"));
+            return Err(format!(
+                "{attribute} is for a text field, a dropdown, a checkbox or a button, and the field '{name}' is a radio button"
+            ));
         }
     }
     Ok(())
@@ -7677,13 +7676,11 @@ mod tests {
 
     #[test]
     fn a_background_or_a_border_on_a_radio_button_is_an_error() {
-        for (attribute, value, kinds) in [
-            ("background", "#eee", "a text field, a dropdown, a checkbox or a button"),
-            ("border", "1pt #000", "a text field, a dropdown or a checkbox"),
-        ] {
+        for (attribute, value) in [("background", "#eee"), ("border", "1pt #000")] {
             let field = format!(r#"<field type="radio" name="x" group="g" value="a" {attribute}="{value}"/>"#);
             let err = parse(&minimal(&field)).unwrap_err();
-            assert!(err.ends_with(&format!("{attribute} is for {kinds}, and the field 'x' is a radio button")), "{err}");
+            let expected = format!("{attribute} is for a text field, a dropdown, a checkbox or a button, and the field 'x' is a radio button");
+            assert!(err.ends_with(&expected), "{err}");
             let tree = format!(
                 r#"{{"version":1,"type":"document","attrs":{{}},"nodes":[{{"type":"section","attrs":{{}},"nodes":[
                 {{"type":"layout","nodes":[{{"type":"field","attrs":{{"type":"radio","name":"x","group":"g","value":"a","{attribute}":"{value}"}}}}]}}]}}]}}"#

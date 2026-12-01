@@ -4371,14 +4371,9 @@ fn write_fields(
             FieldKind::Button => {
                 let ap_id = fa.ap_ids[0];
                 let mut ap_content = Content::new();
-                // Button: filled rectangle with label.
-                let bg = field.background.as_deref().unwrap_or("#1763cf");
-                ap_content.save_state();
-                set_fill_color(&mut ap_content, bg);
-                set_overprint(&mut ap_content, Some(bg), None);
-                ap_content.rect(0.0, 0.0, w, h);
-                ap_content.fill_nonzero();
-                ap_content.restore_state();
+                // Button: filled rectangle, in blue unless the field gives a background, with its border and label.
+                let bg = Some(field.background.clone().unwrap_or_else(|| "#1763cf".to_string()));
+                write_field_background_border(&mut ap_content, &bg, &field.border, w, h);
                 let font_name = field_font_name(&field.font, fonts);
                 if !field.label.is_empty() {
                     let font = fonts.get(&field.font).expect("a document with fields has the font of each");
@@ -6031,6 +6026,17 @@ mod tests {
             field_flags(&render_as(&group(r#"required="true""#, r#"readonly="true""#), true), "plan"),
             radio | required | read_only,
         );
+    }
+
+    #[test]
+    fn a_push_button_draws_its_border_around_its_background() {
+        let plain = render_as(r#"<field type="button" name="b" label="Send" width="80pt" height="24pt"/>"#, true);
+        let (_, without) = &appearances(&plain, 80.0, 24.0)[0];
+        assert!(without.contains("re\nf\n") && !without.contains(" w\n"), "a fill and no stroke: {without}");
+
+        let bordered = render_as(r#"<field type="button" name="b" label="Send" border="2pt #ff0000" width="80pt" height="24pt"/>"#, true);
+        let (_, with) = &appearances(&bordered, 80.0, 24.0)[0];
+        assert!(with.contains("1 0 0 RG\n2 w\n") && with.contains("re\nB\n"), "filled and stroked in red: {with}");
     }
 
     #[test]
