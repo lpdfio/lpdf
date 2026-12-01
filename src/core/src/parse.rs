@@ -96,8 +96,6 @@ impl Document {
                                     RegionPin::Top    => top.push(Node { role: Role::Artifact, ..region_to_compat_node(reg) }),
                                     RegionPin::Bottom => bottom.push(Node { role: Role::Artifact, ..region_to_compat_node(reg) }),
                                     RegionPin::Inset  => insets.extend(region_to_inset(reg)),
-                                    // Not implemented: stays where it is written.
-                                    RegionPin::Left | RegionPin::Right => middle.push(region_to_compat_node(reg)),
                                 },
                             }
                         }
@@ -209,20 +207,15 @@ pub enum PageScope {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum RegionPin { Top, Bottom, Left, Right, Inset }
+pub enum RegionPin { Top, Bottom, Inset }
 
 /// A pinned chrome slot inside a `<layout>`.
 /// Only valid as a direct child of `<layout>`, not inside containers.
 #[derive(Debug, Clone)]
 pub struct LayoutRegion {
-    /// Top and bottom decide where `section_layouts` puts the region, and inset puts it in the columns; left and
-    /// right are not implemented.
+    /// Top and bottom decide where `section_layouts` puts the region, and inset puts it in the columns.
     pub pin:      RegionPin,
     pub page:     Option<PageScope>,
-    /// `w` is required for `Left`/`Right`; ignored for `Top`/`Bottom`.
-    /// Not yet used by `region_to_compat_node`.
-    #[allow(dead_code)]
-    pub w:        Option<f32>,
     /// Where an inset is in the columns; `None` for any other pin.
     pub inset:    Option<InsetPlace>,
     pub children: Vec<Node>,
@@ -343,9 +336,6 @@ pub struct SectionOptions {
     pub bleed:      Option<f32>,
     pub background: Option<String>,
     pub debug:      Option<bool>,
-    /// Parsed but not yet surfaced to the render pipeline.
-    #[allow(dead_code)]
-    pub title:      Option<String>,
     /// Set on the one `<section type="toc">` of a document.
     pub toc:        Option<TocOptions>,
     pub footnote_counter: Option<FootnoteCounter>,
@@ -2419,13 +2409,10 @@ fn parse_region_elem(
     let pin = match pin_str.as_str() {
         "top"    => RegionPin::Top,
         "bottom" => RegionPin::Bottom,
-        "left"   => RegionPin::Left,
-        "right"  => RegionPin::Right,
         "inset"  => RegionPin::Inset,
-        other => return Err(format!("<region>{}: invalid pin '{other}' — use top, bottom, left, right or inset", node_loc(elem))),
+        other => return Err(format!("<region>{}: invalid pin '{other}' — use top, bottom or inset", node_loc(elem))),
     };
     let page = elem.attribute("page").map(parse_page_scope).transpose()?;
-    let w    = elem.attribute("w").map(parse_measurement).transpose()?;
     let debug = elem.attribute("debug").map(|v| v == "true").unwrap_or(false);
     let inset = parse_inset_place(elem, &pin, "region").map_err(|e| format!("<region>{}: {e}", node_loc(elem)))?;
 
@@ -2447,7 +2434,7 @@ fn parse_region_elem(
     if children.iter().any(|c| count_footnotes(c) > 0) {
         return Err(format!("<region>{}: {}", node_loc(elem), footnote_not_here("a region")));
     }
-    Ok(LayoutRegion { pin, page, w, inset, children, debug })
+    Ok(LayoutRegion { pin, page, inset, children, debug })
 }
 
 /// Where a region pinned `inset` is: `col`, `colspan`, `top` and `height`, which only an inset takes, and of which
@@ -2584,7 +2571,6 @@ fn parse_section_elem(
         .map(parse_bleed)
         .transpose()
         .map_err(|e| format!("<section>{}: {e}", node_loc(elem)))?;
-    let title = elem.attribute("title").map(str::to_string);
     let toc = parse_section_toc(elem, tokens).map_err(|e| format!("<section>{}: {e}", node_loc(elem)))?;
     let footnote_counter = elem.attribute("footnote-counter")
         .map(FootnoteCounter::parse)
@@ -2686,7 +2672,6 @@ fn parse_section_elem(
             bleed,
             background,
             debug:      Some(debug),
-            title,
             toc,
             footnote_counter,
             page_numbering,
@@ -4867,7 +4852,6 @@ fn parse_tree_section(
         .map(parse_bleed)
         .transpose()
         .map_err(|e| format!("section: {e}"))?;
-    let title = jattr(json, "title").map(str::to_string);
     let toc = parse_section_toc(&a, tokens).map_err(|e| format!("section: {e}"))?;
     let footnote_counter = a.get("footnote-counter")
         .map(FootnoteCounter::parse)
@@ -4966,7 +4950,6 @@ fn parse_tree_section(
             bleed,
             background,
             debug:      Some(debug),
-            title,
             toc,
             footnote_counter,
             page_numbering,
@@ -4998,13 +4981,10 @@ fn parse_tree_region(
     let pin = match pin_str {
         "top"    => RegionPin::Top,
         "bottom" => RegionPin::Bottom,
-        "left"   => RegionPin::Left,
-        "right"  => RegionPin::Right,
         "inset"  => RegionPin::Inset,
-        other => return Err(format!("region invalid pin '{other}' — use top, bottom, left, right or inset")),
+        other => return Err(format!("region invalid pin '{other}' — use top, bottom or inset")),
     };
     let page  = jattr(json, "page").map(parse_page_scope).transpose()?;
-    let w     = jattr(json, "w").map(parse_measurement).transpose()?;
     let debug = jattr(json, "debug").map(|v| v == "true").unwrap_or(false);
     let inset = parse_inset_place(&JsonAttrs(json), &pin, "region").map_err(|e| format!("region: {e}"))?;
 
@@ -5028,7 +5008,7 @@ fn parse_tree_region(
     if children.iter().any(|c| count_footnotes(c) > 0) {
         return Err(format!("region: {}", footnote_not_here("a region")));
     }
-    Ok(LayoutRegion { pin, page, w, inset, children, debug })
+    Ok(LayoutRegion { pin, page, inset, children, debug })
 }
 
 fn parse_tree_node(
@@ -6240,7 +6220,7 @@ mod tests {
             (cell_xml(r#"valign="bottum""#), "invalid valign value: 'bottum'", "top, middle, or bottom"),
             // `valign` took the values of `justify` too, so `center`, `start`, `end` and `between` were read.
             (cell_xml(r#"valign="center""#), "invalid valign value: 'center'", "top, middle, or bottom"),
-            (enumerated_xml("", "", "", r#"<region pin="bottm"><text>A</text></region>"#, ""), "invalid pin 'bottm'", "top, bottom, left, right or inset"),
+            (enumerated_xml("", "", "", r#"<region pin="bottm"><text>A</text></region>"#, ""), "invalid pin 'bottm'", "top, bottom or inset"),
             (enumerated_xml("", "", "", "", &format!(r#"{RECT_XML} anchor="midle"/>"#)), "invalid anchor value: 'midle'", ANCHORS),
             (enumerated_xml("", "", "", "", &format!(r#"{LINE_XML} line-cap="flat"/>"#)), "invalid line-cap value: 'flat'", "butt, round, or square"),
             (enumerated_xml("", "", "", "", &format!(r#"{PATH_XML} line-cap="flat"/>"#)), "invalid line-cap value: 'flat'", "butt, round, or square"),
@@ -6281,7 +6261,7 @@ mod tests {
             (cell_tree(r#""align":"midle""#), "invalid align value: 'midle'", "start, center, or end"),
             (cell_tree(r#""valign":"bottum""#), "invalid valign value: 'bottum'", "top, middle, or bottom"),
             (cell_tree(r#""valign":"center""#), "invalid valign value: 'center'", "top, middle, or bottom"),
-            (enumerated_tree("", "", "", r#"{"type":"region","attrs":{"pin":"bottm"},"nodes":[]}"#, ""), "invalid pin 'bottm'", "top, bottom, left, right or inset"),
+            (enumerated_tree("", "", "", r#"{"type":"region","attrs":{"pin":"bottm"},"nodes":[]}"#, ""), "invalid pin 'bottm'", "top, bottom or inset"),
             (
                 enumerated_tree("", "", "", "", r##"{"type":"rect","attrs":{"x":"0pt","y":"0pt","width":"10pt","height":"10pt","fill":"#000000","anchor":"midle"}}"##),
                 "invalid anchor value: 'midle'",
@@ -6669,14 +6649,12 @@ mod tests {
     fn parse_multi_section() {
         let xml = r##"<lpdf version="1">
             <document size="A4">
-                <section title="Cover"><layer><rect width="100pt" height="100pt" fill="#000"/></layer></section>
-                <section title="Body"><layout margin="0pt"><text>Hello</text></layout></section>
+                <section><layer><rect width="100pt" height="100pt" fill="#000"/></layer></section>
+                <section><layout margin="0pt"><text>Hello</text></layout></section>
             </document>
         </lpdf>"##;
         let doc = parse(xml).unwrap();
         assert_eq!(doc.sections.len(), 2);
-        assert_eq!(doc.sections[0].options.title.as_deref(), Some("Cover"));
-        assert_eq!(doc.sections[1].options.title.as_deref(), Some("Body"));
     }
 
     // §5.2.6 region parsing
@@ -6768,23 +6746,30 @@ mod tests {
     }
 
     #[test]
-    fn a_left_region_stays_where_it_is_written() {
-        let xml = r#"<lpdf version="1">
-            <document size="A4">
-                <section>
-                    <layout>
-                        <text>A</text>
-                        <region pin="left" w="40pt"><text>Side</text></region>
-                        <text>B</text>
-                        <region pin="top"><text>Head</text></region>
-                    </layout>
-                </section>
-            </document>
-        </lpdf>"#;
-        let mut doc = parse(xml).unwrap();
-        let layout = doc.section_layouts();
-        let order: Vec<String> = layout[0].children.iter().map(label).collect();
-        assert_eq!(order, ["Head", "A", "Side", "B"]);
+    fn the_values_that_did_nothing_are_refused_as_any_an_element_does_not_have() {
+        // (the layout's child or the section's attribute, as XML; the same as a kit tree; what the error names)
+        let cases: [(&str, &str, &str, &str, &str); 10] = [
+            (r#"<region pin="left"><text>Side</text></region>"#, "", r#"{"type":"region","attrs":{"pin":"left"},"nodes":[]}"#, "", "invalid pin 'left' — use top, bottom or inset"),
+            (r#"<region pin="right"><text>Side</text></region>"#, "", r#"{"type":"region","attrs":{"pin":"right"},"nodes":[]}"#, "", "invalid pin 'right' — use top, bottom or inset"),
+            (r#"<region pin="top" w="40pt"><text>Head</text></region>"#, "", r#"{"type":"region","attrs":{"pin":"top","w":"40pt"},"nodes":[]}"#, "", "unknown attribute 'w' — expected pin, page, debug,"),
+            (r#"<text>x</text>"#, r#" title="Body""#, r#"{"type":"text","nodes":["x"]}"#, r#""title":"Body""#, "unknown attribute 'title' — expected size,"),
+            (r#"<img name="chart" width="40pt" font="Helvetica"/>"#, "", r#"{"type":"img","attrs":{"name":"chart","width":"40pt","font":"Helvetica"}}"#, "", "unknown attribute 'font' — expected name, alt,"),
+            (r#"<img name="chart" width="40pt" font-size="12pt"/>"#, "", r#"{"type":"img","attrs":{"name":"chart","width":"40pt","font-size":"12pt"}}"#, "", "unknown attribute 'font-size' — expected name, alt,"),
+            (r#"<img name="chart" width="40pt" gap="4pt"/>"#, "", r#"{"type":"img","attrs":{"name":"chart","width":"40pt","gap":"4pt"}}"#, "", "unknown attribute 'gap' — expected name, alt,"),
+            (r#"<img name="chart" width="40pt" debug="true"/>"#, "", r#"{"type":"img","attrs":{"name":"chart","width":"40pt","debug":"true"}}"#, "", "unknown attribute 'debug' — expected name, alt,"),
+            (r#"<divider debug="true"/>"#, "", r#"{"type":"divider","attrs":{"debug":"true"}}"#, "", "unknown attribute 'debug' — expected direction,"),
+            (r#"<field type="text" name="x" debug="true"/>"#, "", r#"{"type":"field","attrs":{"type":"text","name":"x","debug":"true"}}"#, "", "unknown attribute 'debug' — expected type, name,"),
+        ];
+        for (body, section, node, section_attrs, expected) in cases {
+            let xml = format!(r#"<lpdf version="1"><document size="A4"><section{section}><layout>{body}</layout></section></document></lpdf>"#);
+            let err = parse(&xml).unwrap_err();
+            assert!(err.contains(expected), "{body}{section}: {err}");
+            let tree = format!(
+                r#"{{"version":1,"type":"document","attrs":{{"size":"A4"}},"nodes":[{{"type":"section","attrs":{{{section_attrs}}},"nodes":[{{"type":"layout","nodes":[{node}]}}]}}]}}"#
+            );
+            let err = parse_tree(&tree).unwrap_err();
+            assert!(err.contains(expected), "{node}{section_attrs} from a tree: {err}");
+        }
     }
 
     // §5.2.8 layer page scope

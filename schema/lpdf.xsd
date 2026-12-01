@@ -584,8 +584,6 @@
     </xs:restriction>
   </xs:simpleType>
 
-  <!-- Pin positions for layout regions: top, bottom and inset are implemented;
-       left/right schema-valid but implementation deferred. -->
   <xs:simpleType name="Pin">
     <xs:annotation>
       <xs:documentation>The values of the `pin` attribute of a region.</xs:documentation>
@@ -593,8 +591,6 @@
     <xs:restriction base="xs:string">
       <xs:enumeration value="top"/>
       <xs:enumeration value="bottom"/>
-      <xs:enumeration value="left"/>
-      <xs:enumeration value="right"/>
       <xs:enumeration value="inset"/>
     </xs:restriction>
   </xs:simpleType>
@@ -1809,8 +1805,6 @@
         <xs:group ref="LayoutContent"/>
         <!-- Pinned region: reserves a slot at the specified edge of the content area, or a block
              inside the section's columns (pin="inset").
-             pin="top|bottom|inset" implemented.
-             pin="left|right" schema-valid but deferred (requires w attribute).
              Only valid as a direct child of <layout>, not inside containers. Several regions on one
              edge stack in the order they are written. -->
         <xs:element name="region">
@@ -1823,7 +1817,7 @@
             </xs:sequence>
             <xs:attribute name="pin"   type="Pin" use="required">
               <xs:annotation>
-                <xs:documentation>Which edge the region sticks to. top and bottom work. left and right pass validation but are not implemented yet. inset places the region inside the columns, where top, height, col and colspan say.</xs:documentation>
+                <xs:documentation>Which edge the region sticks to: top or bottom. inset places the region inside the columns, where top, height, col and colspan say.</xs:documentation>
               </xs:annotation>
             </xs:attribute>
             <xs:attribute name="page"  type="PageScope">
@@ -1831,8 +1825,6 @@
                 <xs:documentation>Which pages show the region: each, first, last, odd, even, or a range such as 2-last. odd and even follow the number printed on the page, so in a section that starts on page 4 even shows on its first page. first, last and ranges count the section's own pages, whatever their numbers. Defaults to each. An inset on last goes on the last page of the flow filled without it; if it then pushes text on to a new page, it stays where it is, one page before the end.</xs:documentation>
               </xs:annotation>
             </xs:attribute>
-            <!-- w is for pin="left|right", which are not implemented; it is read and not used -->
-            <xs:attribute name="w"     type="PtValue"/>
             <xs:attribute name="debug" type="Boolean"/>
             <xs:attribute name="col">
               <xs:annotation>
@@ -2143,7 +2135,7 @@
        matches only one particle (XSD 1.0's unique particle attribution). -->
   <xs:element name="section">
     <xs:annotation>
-      <xs:documentation>A run of pages with its own settings, which override the document's. Each section paginates on its own, and its pages count on from the section before unless it sets page-start. A bookmark as its first child marks its first page. It holds layers and at most one layout or one markdown, painted in the order they are written: layers before the layout paint under it, and layers after it paint over it. A section with neither is one page. Its title is accepted but not used: the outline takes its entries from bookmarks.</xs:documentation>
+      <xs:documentation>A run of pages with its own settings, which override the document's. Each section paginates on its own, and its pages count on from the section before unless it sets page-start. A bookmark as its first child marks its first page. It holds layers and at most one layout or one markdown, painted in the order they are written: layers before the layout paint under it, and layers after it paint over it. A section with neither is one page.</xs:documentation>
     </xs:annotation>
     <xs:complexType>
       <xs:sequence>
@@ -2170,7 +2162,6 @@
           <xs:documentation>Draws the lines of a ruling of the tokens on every page of the section, under its layers and its layout, and over its background: the name of a ruling in rulings. A name the tokens don't declare is an error that lists the ones they do. Without it the section has no lines.</xs:documentation>
         </xs:annotation>
       </xs:attribute>
-      <xs:attribute name="title"       type="xs:string"/>
       <xs:attribute name="debug"       type="Boolean"/>
       <xs:attribute name="type"        type="SectionType">
         <xs:annotation>
@@ -2503,7 +2494,6 @@
       <xs:attribute name="color"     type="Color"/>
       <xs:attribute name="thickness" type="TokenScaleOrPt"/>
       <xs:attributeGroup ref="WidthAttr"/>
-      <xs:attribute name="debug"     type="Boolean"/>
       <xs:attributeGroup ref="DataBindingAttrs"/>
       <xs:attributeGroup ref="DataColorAttr"/>
       <xs:attributeGroup ref="OcgAttr"/>
@@ -2570,15 +2560,11 @@
       </xs:attribute>
       <xs:attribute name="height"     type="TokenScaleOrPt"/>
       <xs:attributeGroup ref="WidthAttr"/>
-      <xs:attribute name="font"       type="xs:string"/>
-      <xs:attribute name="font-size"  type="TokenScaleOrPt"/>
-      <xs:attribute name="gap"        type="TokenScaleOrPt"/>
       <xs:attribute name="padding"    type="SpacingOrToken"/>
       <xs:attribute name="background" type="Color"/>
       <xs:attribute name="border"     type="BorderValue"/>
       <xs:attribute name="radius"     type="TokenScaleOrPt"/>
       <xs:attribute name="paginate"   type="Paginate"/>
-      <xs:attribute name="debug"      type="Boolean"/>
       <xs:attributeGroup ref="DataBindingAttrs"/>
       <xs:attributeGroup ref="OcgAttr"/>
     </xs:complexType>
@@ -3028,7 +3014,6 @@
       <xs:attribute name="height"     type="TokenScaleOrPt"/>
       <xs:attribute name="background" type="Color"/>
       <xs:attribute name="border"     type="BorderValue"/>
-      <xs:attribute name="debug"      type="Boolean"/>
       <xs:attributeGroup ref="DataBindingAttrs"/>
       <xs:attributeGroup ref="OcgAttr"/>
     </xs:complexType>

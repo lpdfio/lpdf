@@ -957,11 +957,7 @@
     {"id":"image@src","why":"read by the SDKs, which load the file and hand it to the engine under the image's name or ref; the engine never sees it"},
     {"id":"profile@src","why":"read by the SDKs, which load the ICC file and hand it to the engine under the profile's name or ref; the engine never sees it"},
     {"id":"file@src","why":"read by the SDKs, which load the file and hand it to the engine under the file's name or ref; the engine never sees it"},
-    {"id":"region@pin=left","why":"the left and right pins are not implemented: the region stays where it is written, as a top one does when it comes first"},
-    {"id":"region@pin=right","why":"the left and right pins are not implemented: the region stays where it is written, as a top one does when it comes first"},
-    {"id":"region@w","why":"read and not used: it is for the left and right pins, which are not implemented"},
     {"id":"markdown:markdown-styles@src","why":"read by whoever renders the document, who loads the file and hands its text to the engine under the src; markdown::tests::a_styles_file_is_laid_under_the_inline_rules_and_over_the_defaults covers it"},
-    {"id":"section@title","why":"read and not used: the outline takes its entries from bookmarks"},
     {"id":"lpdf@version","why":"selects the format; the parser accepts only 1, so there is no second value to render"},
     {"id":"column@paginate","why":"it moves content between pages and shows only where a page boundary falls at the box, which the document here has none of; layout::tests::paginate_* cover each value"},
     {"id":"row@paginate","why":"it moves content between pages and shows only where a page boundary falls at the box, which the document here has none of; layout::tests::paginate_* cover each value"},
@@ -972,12 +968,7 @@
     {"id":"code@paginate","why":"it moves content between pages and shows only where a page boundary falls at the box, which the document here has none of; layout::tests::paginate_* cover each value"},
     {"id":"code@widows","why":"they decide where a text splits between pages and show only where a page boundary falls inside the text, which the document here has none of; layout::tests::widows_and_orphans_* cover them"},
     {"id":"code@orphans","why":"they decide where a text splits between pages and show only where a page boundary falls inside the text, which the document here has none of; layout::tests::widows_and_orphans_* cover them"},
-    {"id":"divider@debug","why":"the debug outline is drawn for boxes, and a divider is not one"},
-    {"id":"img@font","why":"an image is laid out as the picture alone: the attribute is read and not used"},
-    {"id":"img@font-size","why":"an image is laid out as the picture alone: the attribute is read and not used"},
-    {"id":"img@gap","why":"an image is laid out as the picture alone: the attribute is read and not used"},
     {"id":"img@paginate","why":"it moves content between pages and shows only where a page boundary falls at the box, which the document here has none of; layout::tests::paginate_* cover each value"},
-    {"id":"img@debug","why":"an image is laid out as the picture alone: the attribute is read and not used"},
     {"id":"barcode@rows=2","why":"the engine refuses the document: <barcode> at line 1, col 46: <barcode> a pdf417 has 3 to 90 rows, not 2"},
     {"id":"barcode@paginate","why":"it moves content between pages and shows only where a page boundary falls at the box, which the document here has none of; layout::tests::paginate_* cover each value"},
     {"id":"text@widows","why":"they decide where a text splits between pages and show only where a page boundary falls inside the text, which the document here has none of; layout::tests::widows_and_orphans_* cover them"},
@@ -985,7 +976,6 @@
     {"id":"text@paginate","why":"it moves content between pages and shows only where a page boundary falls at the box, which the document here has none of; layout::tests::paginate_* cover each value"},
     {"id":"td@paginate","why":"it moves content between pages and shows only where a page boundary falls at the box, which the document here has none of; layout::tests::paginate_* cover each value"},
     {"id":"table@paginate","why":"it moves content between pages and shows only where a page boundary falls at the box, which the document here has none of; layout::tests::paginate_* cover each value"},
-    {"id":"field@debug","why":"the debug outline is drawn for boxes, and a field is not one"},
     {"id":"field@ocg=print","why":"the engine refuses the document: <field> at line 1, col 46: a form field can't be ocg=\"print\": the field 'f1' could be filled neither on screen, where print content is hidden, nor on paper: use a <frame> with a border for a box filled in by hand"}
   ]
 }
