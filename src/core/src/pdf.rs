@@ -483,7 +483,7 @@ pub fn image_format_error(bytes: &[u8]) -> Option<String> {
         "unknown"
     };
     Some(format!(
-        "{hint} images are not supported; use JPEG, PNG, WebP, GIF, TIFF or BMP"
+        "{hint} images are not supported; use JPEG, PNG, WebP, GIF, TIFF, BMP or SVG"
     ))
 }
 

@@ -257,11 +257,19 @@ fn each_format_draws_as_a_markdown_image() {
 #[test]
 fn avif_and_jpeg_2000_are_refused_by_name() {
     let error = refused(b"\x00\x00\x00\x1Cftypavif\x00\x00\x00\x00");
-    assert!(error.contains("AVIF/HEIC images are not supported; use JPEG, PNG, WebP, GIF, TIFF or BMP"), "{error}");
+    assert!(error.contains("AVIF/HEIC images are not supported; use JPEG, PNG, WebP, GIF, TIFF, BMP or SVG"), "{error}");
     let error = refused(b"\x00\x00\x00\x0CjP  \r\n\x87\n\x00\x00\x00\x14ftypjp2 ");
     assert!(error.contains("JPEG 2000 images are not supported"), "{error}");
     let error = refused(b"\xFF\x4F\xFF\x51\x00\x2F");
     assert!(error.contains("JPEG 2000 images are not supported"), "{error}");
+}
+
+#[test]
+fn a_refused_format_names_every_format_an_image_takes_svg_included() {
+    for bytes in [&b"\x00\x00\x00\x1Cftypheic\x00\x00\x00\x00"[..], b"\xFF\x4F\xFF\x51\x00\x2F", b"not an image"] {
+        let error = refused(bytes);
+        assert!(error.ends_with("images are not supported; use JPEG, PNG, WebP, GIF, TIFF, BMP or SVG"), "{error}");
+    }
 }
 
 #[test]

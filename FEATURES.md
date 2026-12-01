@@ -1,13 +1,31 @@
 # Lpdf features
 
-What Lpdf officially supports, area by area: the version each feature is in since, where it stops, and its page in the docs. Checked against the engine of v0.35.0.
+What Lpdf officially supports, area by area: the version each feature is
+in since, where it stops, and its page in the docs. Checked against the
+engine of v0.39.0.
 
 - **Since** is the first version that has the feature as this file describes it.
 - **Refused** means the render stops with an error that says what to change. Lpdf repairs nothing in a document by itself.
 - What this file doesn't list is not supported.
 - The same document gives the same PDF in every SDK: JavaScript, Python, Java, C# and PHP. Options and methods, such as `createdOn` and `loadImage`, are named here as JavaScript names them, and each SDK has them in its own case.
+- JavaScript runs on Node.js 20 or later, or [in a
+  browser](#javascript-in-a-browser). Python, Java and C# need their
+  runtime and nothing else: Python 3.11, Java 17 and .NET 8, or later. PHP
+  8.2 or later needs `ext-dom` too, and either `ext-ffi` on Linux with
+  glibc 2.17 or newer (x86_64, arm64) or the `wasmtime` program on the
+  `PATH`: see [Installation](https://lpdf.io/docs/install/).
 
-**Areas:** [PDF standards and output](#pdf-standards-and-output) · [What combines with what](#what-combines-with-what) · [Images](#images) · [Color](#color) · [Fonts and text](#fonts-and-text) · [Layout](#layout) · [Barcodes](#barcodes) · [Charts](#charts) · [Forms](#forms) · [Graphics](#graphics) · [Attachments](#attachments) · [Stamping existing PDFs](#stamping-existing-pdfs) · [Merging PDFs for print](#merging-pdfs-for-print) · [Data binding](#data-binding) · [Constants in the SDKs](#constants-in-the-sdks) · [Render limits](#render-limits)
+**Areas:** [PDF standards and output](#pdf-standards-and-output) ·
+[What combines with what](#what-combines-with-what) · [Images](#images) ·
+[Color](#color) · [Fonts and text](#fonts-and-text) · [Layout](#layout) ·
+[Barcodes](#barcodes) · [Charts](#charts) · [Forms](#forms) ·
+[Graphics](#graphics) · [Attachments](#attachments) ·
+[Stamping existing PDFs](#stamping-existing-pdfs) ·
+[Merging PDFs for print](#merging-pdfs-for-print) ·
+[Data binding](#data-binding) ·
+[Constants in the SDKs](#constants-in-the-sdks) ·
+[JavaScript in a browser](#javascript-in-a-browser) ·
+[Render limits](#render-limits)
 
 ## PDF standards and output
 
@@ -22,13 +40,13 @@ A document asks for a standard, for encryption and for linearization in its `<ou
 | A Factur-X / ZUGFeRD invoice made from its XML: the values read through a map into a template or into code, the file made PDF/A-3, and the XML attached | `LCrossIndustryInvoice.generatePdf`, `extractInvoiceData` and `defaultInvoiceMap` | 0.36.0 | [Factur-X / ZUGFeRD, from the invoice XML](https://lpdf.io/docs/factur-x-zugferd/#from-the-invoice-xml) |
 | PDF/UA-1 (ISO 14289-1), a tagged PDF for screen readers | `pdfua="1"` | 0.32.0 | [PDF/UA](https://lpdf.io/docs/pdfua/) |
 | PDF/X-4 (ISO 15930), for commercial printing, with the press profile as its output intent | `pdfx="4" profile="…"` | 0.32.0 | [PDF/X](https://lpdf.io/docs/pdfx/) |
-| Encryption with AES-256, a user and an owner password, and seven permissions | `encrypt="aes-256" allow="…"` | 0.30.0 | [Encryption](https://lpdf.io/docs/encryption/) |
-| Encryption with RC4-128, for readers that cannot open AES-256 | `encrypt="rc4-128"` | 0.24.0 | [Encryption](https://lpdf.io/docs/encryption/#cipher) |
+| Encryption with AES-256, a user and an owner password, and seven permissions | `encrypt="aes-256" allow="…"` | 0.31.0 | [Encryption](https://lpdf.io/docs/encryption/) |
+| Encryption with RC4-128, for readers that cannot open AES-256 | `encrypt="rc4-128"` | 0.31.0 | [Encryption](https://lpdf.io/docs/encryption/#cipher) |
 | Linearization (ISO 32000-1, Annex F), which readers call fast web view | `linearize="true"` | 0.32.0 | [Fast web view](https://lpdf.io/docs/fast-web-view/) |
 | Print-only and screen-only content, as optional content groups | `ocg="print"`, `ocg="screen"` on an element | 0.32.0 | [Print and screen content](https://lpdf.io/docs/print-and-screen/) |
 | Bleed, with a TrimBox and a BleedBox on every page | `bleed` on `<document>` or `<section>` | 0.32.0 | [PDF/X, bleed](https://lpdf.io/docs/pdfx/#bleed) |
 | Metadata: title, author, subject, keywords and creator | `<meta>` | 0.24.0 | [All elements](https://lpdf.io/docs/xml/elements/#meta) |
-| The document's language | `lang` on `<meta>` | 0.32.0 | [PDF/UA](https://lpdf.io/docs/pdfua/#the-attributes) |
+| The document's language, which a tagged file carries: PDF/UA, and PDF/A at level a since 0.33.0 | `lang` on `<meta>` | 0.32.0 | [PDF/UA](https://lpdf.io/docs/pdfua/#the-attributes) |
 | The creation date, as an ISO 8601 date, or date and time | `createdOn` in the render options | 0.31.0 | [PDF/A, the date](https://lpdf.io/docs/pdfa/#the-date) |
 | Bookmarks, the outline a viewer shows, in 6 levels | `<bookmark>` | 0.25.0 | [Bookmark](https://lpdf.io/docs/doc/layout/bookmark/) |
 | Page labels, so a viewer's page box shows the printed numbers | `page-start`, `page-format`, `page-prefix` on `<section>` | 0.32.0 | [Section, page numbers](https://lpdf.io/docs/doc/section/#page-numbers) |
@@ -130,7 +148,11 @@ Two settings of `<output>` on one document:
 
 A Factur-X invoice is a PDF/A-3 file, so it combines as PDF/A-3 does: with PDF/UA and with linearization, and with neither PDF/X nor encryption. Docs: [What combines with what](https://lpdf.io/docs/combinations/), with the error of each refusal.
 
-What a document holds, in each kind of file. A file of two standards keeps to both columns: what either refuses is refused. The two rows where PDF/UA and PDF/X differ say which one a file of both follows.
+What a document holds, in each kind of file. A file of two standards keeps
+to both columns: what either refuses is refused, and what either asks, such
+as an `alt`, is asked. A file can't keep to both in two rows, links and
+print and screen content, and those two say which standard a file of PDF/UA
+and PDF/X follows.
 
 | Content | Plain PDF | PDF/A | PDF/UA | PDF/X |
 |---|---|---|---|---|
@@ -151,7 +173,12 @@ What a document holds, in each kind of file. A file of two standards keeps to bo
 
 ## Images
 
-An image is declared in `<assets>`, and its bytes come from its `src`, which the SDK reads, in Java and C# through the engine's `srcFallback`, or from `loadImage` on the engine. The engine tells the format from the file's bytes. An image is never stretched. Docs: [Image](https://lpdf.io/docs/doc/layout/img/).
+An image is declared in `<assets>`, and its bytes come from its `src`,
+which the SDK reads, in Java and C# through the engine's `srcFallback`, or
+from `loadImage` on the engine. JavaScript [in a
+browser](#javascript-in-a-browser) reads no `src`. The engine tells the
+format from the file's bytes. An image is never stretched. Docs:
+[Image](https://lpdf.io/docs/doc/layout/img/).
 
 | Format | Since | Read | Refused |
 |---|---|---|---|
@@ -162,7 +189,7 @@ An image is declared in `<assets>`, and its bytes come from its `src`, which the
 | TIFF | 0.35.0 | Gray or RGB at 8 or 16 bits a sample, with alpha or without, and gray without alpha at 1, 2 or 4 bits; uncompressed, LZW, Deflate, PackBits or Group 4 fax | Samples of 32 bits, signed or floating-point samples, CMYK, JPEG compression, Group 3 fax, a color palette, gray with alpha that stores white as zero, a plane for each color, and several pages |
 | BMP | 0.35.0 | Palettes of 1, 4 and 8 bits, run-length encoded or not, and 16, 24 and 32 bits to a pixel, with alpha when the file has an alpha mask | A BMP that holds a JPEG or a PNG |
 | SVG | 0.35.0 | Drawn as vector: see below | See below |
-| AVIF, HEIC, JPEG 2000 | | | Refused, with an error that names the format and the ones to use: `AVIF/HEIC images are not supported; use JPEG, PNG, WebP, GIF, TIFF or BMP` |
+| AVIF, HEIC, JPEG 2000 | | | Refused, with an error that names the format and the ones to use: `AVIF/HEIC images are not supported; use JPEG, PNG, WebP, GIF, TIFF, BMP or SVG` |
 
 - The raster formats other than JPEG go into the PDF as their pixels, compressed without loss, and their pixels count toward the render's [memory cap](#render-limits).
 - The engine does not fetch URLs or read data URIs.
@@ -173,8 +200,18 @@ An image is declared in `<assets>`, and its bytes come from its `src`, which the
 - **Drawn:** `path`, `line`, `polyline`, `polygon`, `rect`, `circle` and `ellipse`, a `marker` at each vertex of its path, `svg`, `g`, `defs`, `use` of an element of the same file, `clipPath`, and `transform` on any element.
 - **Painting:** `fill`, `stroke`, `stroke-width`, `stroke-linecap`, `stroke-linejoin`, `stroke-miterlimit`, `stroke-dasharray`, `stroke-dashoffset`, `fill-rule`, `opacity`, `fill-opacity` and `stroke-opacity`, as attributes, in a `style` attribute or in a `<style>` block.
 - **Colors:** `#rgb`, `#rrggbb`, `rgb()`, a color name, `none`, and `currentColor`, which is the color of the text where the image sits.
-- **Refused,** with an error that names the tag: `text`, an `image` inside the SVG, `foreignObject`, a gradient, `mask`, `filter`, `pattern`, `mix-blend-mode`, a `clipPath` whose shapes have different `clip-rule` values or overlap, a `clip-path` on a shape of a `clipPath`, and any reference to another file or a URL.
-- **Limits,** each refused with an error that names it: 100,000 elements once `use`, marker and clip path references are followed, 1,000,000 path commands, 100 levels of nesting, 400,000 XML nodes, and entities that expand to 1,000,000 bytes.
+- **Refused,** with an error that names the tag: `text`, an `image` inside
+  the SVG, `foreignObject`, a gradient, `mask`, `filter`, `pattern`,
+  `mix-blend-mode`, a `clipPath` whose shapes have different `clip-rule`
+  values or bounding boxes that overlap, a `clip-path` on a shape of a
+  `clipPath`, and any reference to another file or a URL. A gradient, a
+  mask, a filter or a pattern is refused where something uses it: one the
+  SVG defines and never uses is no reason to refuse it.
+- **Limits,** each refused with an error that names it: 100,000 elements
+  once `use`, marker and clip path references are followed, 1,000,000 path
+  commands, 100 levels of nesting, 400,000 XML nodes, entities that expand
+  to 1,000,000 bytes, and entities that name one another more than 10 levels
+  deep.
 - Animation and scripts are left out of the picture.
 - Docs: [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg).
 
@@ -205,7 +242,7 @@ Which form of color is for what, and the press profile, bleed and print-only con
 
 | Supported | Since | Docs |
 |---|---|---|
-| The 14 standard PDF fonts, built in: Helvetica, Times and Courier in four faces each, Symbol and ZapfDingbats | 0.24.0 | [All elements, font](https://lpdf.io/docs/xml/elements/#font) |
+| The standard PDF fonts Helvetica, Times and Courier, built in, in four faces each | 0.24.0 | [All elements, font](https://lpdf.io/docs/xml/elements/#font) |
 | TrueType fonts (`.ttf`), embedded with only the glyphs the document uses | 0.24.0 | [Installation, images and fonts](https://lpdf.io/docs/install/#images-and-fonts) |
 | OpenType fonts with CFF outlines (`.otf`), embedded the same way | 0.31.0 | [Installation, images and fonts](https://lpdf.io/docs/install/#images-and-fonts) |
 | Variable fonts, with TrueType or CFF2 outlines, embedded at their default instance | 0.31.0 | [Installation, images and fonts](https://lpdf.io/docs/install/#images-and-fonts) |
@@ -218,7 +255,15 @@ Which form of color is for what, and the press profile, bleed and print-only con
 | Code blocks and inline code, with `tab-size` from 1 to 16 | 0.30.0 | [Code](https://lpdf.io/docs/doc/layout/code/) |
 | Markdown: CommonMark with tables, strikethrough and footnotes | 0.30.0 | [Markdown](https://lpdf.io/docs/doc/markdown/) |
 
-- A built-in font draws the Windows-1252 characters and `≥`, `≤`, `≠` and `≈`. It draws `?` for most other characters, so text in another script needs an embedded font: see [Markdown, styling](https://lpdf.io/docs/doc/markdown/#styling).
+- Helvetica, Times and Courier draw the Windows-1252 characters and `≥`,
+  `≤`, `≠` and `≈`. They draw `?` for most other characters, so text in
+  another script needs an embedded font: see [Markdown,
+  styling](https://lpdf.io/docs/doc/markdown/#styling).
+- Symbol and ZapfDingbats, the other two of PDF's 14 standard fonts, are not
+  supported for text. A document may name them, but Lpdf writes their text
+  as Windows-1252 codes, under glyph names the two fonts mostly lack, so
+  what a viewer draws differs from one viewer to the next, and measures it
+  with Helvetica's widths.
 - A built-in font is not embedded, so PDF/A, PDF/UA and PDF/X refuse text in one.
 - Lpdf does not hyphenate words: see [Section, columns](https://lpdf.io/docs/doc/section/#columns).
 - A word wider than a whole line breaks at the last character that fits.
@@ -243,7 +288,7 @@ Which form of color is for what, and the press profile, bleed and print-only con
 | Headers and footers (`<region pin="top">`, `"bottom"`) on every page, the first, the last, odd or even pages, or a range, with `{page}` and `{pages}` | 0.24.0 | [Layout, pinned regions](https://lpdf.io/docs/doc/layout/#pinned-regions) |
 | Running headers, which show the heading of the page they are on | 0.28.0 | [Layout, running headers](https://lpdf.io/docs/doc/layout/#running-headers) |
 | Page numbers that count on across sections, in decimal, letters or roman numerals, with a prefix | 0.32.0 | [Section, page numbers](https://lpdf.io/docs/doc/section/#page-numbers) |
-| Links within the document, and a table of contents | 0.25.0 | [Table of contents](https://lpdf.io/docs/doc/toc/) |
+| Links within the document, and a table of contents in an XML document | 0.25.0 | [Table of contents](https://lpdf.io/docs/doc/toc/) |
 | Cross-references that print a bookmark's page and label | 0.32.0 | [Bookmark, referring to a bookmark](https://lpdf.io/docs/doc/layout/bookmark/#referring-to-a-bookmark) |
 | A section's flow in 1 to 12 columns, with a gap, a rule, balancing, and inset blocks the text goes around | 0.33.0 | [Section, columns](https://lpdf.io/docs/doc/section/#columns) |
 | A section's page that grows to fit its content, in width, in height or both, from `size` as the starting size (`grow`) | 0.36.0 | [Section, a page that grows](https://lpdf.io/docs/doc/section/#a-page-that-grows) |
@@ -252,7 +297,15 @@ Which form of color is for what, and the press profile, bleed and print-only con
 | A `height` row in the tokens, and aliases | 0.29.0 | [XML schema, aliases](https://lpdf.io/docs/xml/schema/#aliases) |
 | Lengths in `pt`, `mm` and `in` on every attribute that takes a length | 0.34.0 | [XML schema, units](https://lpdf.io/docs/xml/schema/#units) |
 
-- A length is written with its unit. One in another unit, such as `cm`, `px` or `em`, is refused.
+- A length is written with its unit. A few attributes also take a plain
+  number, read as points: `font-size`; in a layer, the position of each
+  element, the size and `radius` of a `rect`, the `r` of a `circle`, the
+  `rx` and `ry` of an `ellipse`, the ends of a `line`, `stroke-width` and
+  the layer's `clip`; `bleed`; the `top` and `height` of an inset; the
+  offsets of a `shadow`; the `r` and `stroke-width` of a `<shape>`; the
+  `stroke-width` of a chart; and the `step` of a ruling. A bare `0` needs no
+  unit wherever a length goes. A length in another unit, such as `cm`, `px`
+  or `em`, is refused everywhere.
 - A document nests 100 levels at most, `<lpdf>` included. A deeper one is refused: `is nested 101 levels deep, past the limit of 100`. Lists nest 47 deep. See [XML schema, document structure](https://lpdf.io/docs/xml/schema/#document-structure).
 - A container narrower than 2.5 mm, or with a `height` set lower, holds no other containers.
 - Every attribute is checked against the schema. Refused: a value that is not of its type, and an attribute the element doesn't have.
@@ -261,7 +314,12 @@ Which form of color is for what, and the press profile, bleed and print-only con
 - `break-before`, `break-after` and `keep-next` take effect on elements directly inside `<layout>`.
 - In a table, `auto` columns with `fr` columns are refused, and so are a row that spans more columns than the table has, a `rowspan` that runs past the last row, and a `rowspan` on a `<thead>`.
 - A document has one table of contents at most. A second one is refused.
-- A `<bookmark>` in a layout needs an element after it in the same container. A section takes one as its first child, for its first page, and a layer cannot hold one.
+- A table of contents lists the bookmarks through data binding,
+  `data-source="$toc"`, which a document built in code doesn't have: see
+  [Table of contents, in the SDKs](https://lpdf.io/docs/doc/toc/#in-the-sdks).
+- A `<bookmark>` in a layout needs an element after it in the same
+  container. A section takes one of its own, for its first page, and a
+  second is refused. A layer cannot hold one.
 - An inset that reaches below the room the page leaves, and a `col` and `colspan` past the section's `columns`, are refused.
 - A page is 3pt at least in each size, the smallest PDF 1.7 recommends: a smaller `size` on a document or a section is refused (`page size '80mm 0' is under 3pt high, the smallest page PDF 1.7 recommends`). See [XML schema, page sizes](https://lpdf.io/docs/xml/schema/#page-sizes).
 - A page that grows in height holds its flow on one page, where `break-before`, `break-after` and `keep-next` start no new page. It grows to 14,400pt (200in) at most in each size: content that needs more is refused (`the page of section 1 would grow past 14,400 pt (200 in) in height, the largest page PDF 1.7 recommends`). `grow` with `columns` above 1 or an inset is refused.
@@ -304,7 +362,7 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 | Series, categories and values written in the document or repeated from the data, with labels and colors from the data | `data-source` on `<series>`, `<category>` and `<value>`, `data-label`, `data-color` | 0.39.0 | [Chart, from the data](https://lpdf.io/docs/doc/layout/chart/#from-the-data) |
 | A value axis in round steps, written in full, with gridlines, and a zero line under negative values: from zero for bars and areas, and for a line from a round step under its lowest value to one over its highest | `min` and `max`, which widen it | 0.39.0 | [Chart, the axis and the labels](https://lpdf.io/docs/doc/layout/chart/#the-axis-and-the-labels) |
 | Numbers with any thousands mark and decimal mark, a prefix and a suffix, and the value of each bar written at its end, or of each point over it, or under it at a low point | `thousands-mark`, `decimal-mark`, `prefix`, `suffix`, `decimals`, `value-labels` | 0.39.0 | [Chart, numbers](https://lpdf.io/docs/doc/layout/chart/#numbers) |
-| A legend at the bottom, the top or the right, colors from a fixed palette of eight or set on a series or a category, and the room between the bars and the categories | `legend`, `color`, `gap`, `bar-gap`, `category-gap` | 0.39.0 | [Chart, colors and spacing](https://lpdf.io/docs/doc/layout/chart/#colors-and-spacing) |
+| A legend at the bottom, the top or the right, colors from a fixed palette of eight or set on a series, or on a category of a pie, a donut or a bar chart of one series, and the room between the bars and the categories | `legend`, `color`, `gap`, `bar-gap`, `category-gap` | 0.39.0 | [Chart, colors and spacing](https://lpdf.io/docs/doc/layout/chart/#colors-and-spacing) |
 | `LChart` in the five SDKs, whose `value` takes a number | `L.chart`, `LChart.series`, `LChart.category`, `LChart.value` | 0.39.0 | [Chart](https://lpdf.io/docs/doc/layout/chart/) |
 
 - `type` takes `bar`, `line`, `area`, `pie`, `donut` and `sparkline`.
@@ -318,7 +376,10 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 - A chart takes its box in the flow, never splits across pages, and moves whole to the next page when it doesn't fit. It is a leaf: no `padding`, `background` or `border`, and no title, which a `<text>` above it is. A chart can't be in a layer.
 - Without `color`, the series, or the categories of a pie or a donut, take the palette's colors in order, starting over past the eighth.
 - A legend at the bottom or the top takes half the chart's height at most, and one at the right its height and a third of its width: the entries that don't fit give way to an ellipsis.
-- With `value-labels`, a stacked chart writes the total of each stack. A sparkline writes none. A value label is written with `decimals`, else with the decimals the value was written with, and rounds half up: `72.25` with one decimal is `72.3`.
+- With `value-labels`, a stacked chart writes the total of each stack. A
+  sparkline writes none. A value label is written with `decimals`, from 0
+  to 6, else with the decimals the value was written with, and rounds half
+  up: `72.25` with one decimal is `72.3`.
 - Refused, with an error that names it: a value that is not a plain number (`'41,200' is not a plain number`), a category with more or fewer values than the chart has series, a negative value in a stacked chart, a pie or a donut, values that add up to zero in a pie or a donut, a value, a stack's total, `min` or `max` past 1,000,000,000,000,000 either side of zero, a value of more than one number from code, `thousands-mark` and `decimal-mark` the same, a `<series>`, `<category>` or `<value>` outside its chart or category, a `<series>` after a category, `direction` on any kind but `bar` (`direction is for a bar chart, and this is a line chart`), `stacked` on any kind but `bar` and `area`, a `<series>` in a pie, a donut or a sparkline, `hole`, `hole-text` and `data-hole-text` on any kind but `donut`, a `hole` outside `0.1` to `0.9`, and a negative `stroke-width`.
 - `null` or a missing key in the data, or an empty `<value/>`, is no value: no bar, and a break in a line, an area or a sparkline, where a value with no value next to it is a dot. In a stacked area it counts as zero.
 - A chart holds 10,000 categories and 100 series at most, after the data is bound. See [Render limits](#render-limits).
@@ -354,11 +415,11 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 | Supported | Since | Docs |
 |---|---|---|
 | Layers: drawing at exact positions, under or over the flow, on every page or on the pages a scope names, with `opacity` and a `transform` | 0.27.0 | [Layer](https://lpdf.io/docs/doc/layer/) |
-| In a layer: `rect`, `circle`, `ellipse`, `line`, `path` with SVG path data, `text-at`, `img-at` and `barcode-at`, placed by coordinates or by one of nine anchor points | 0.27.0 | [Layer, elements](https://lpdf.io/docs/doc/layer/#elements) |
+| In a layer: `rect`, `circle`, `ellipse`, `line`, `path` with SVG path data, `text-at`, `img-at` and `barcode-at`, placed by coordinates, and all but `line` and `path` by one of nine anchor points too | 0.27.0 | [Layer, elements](https://lpdf.io/docs/doc/layer/#elements) |
 | A layer's `path` reads SVG path data as a design tool writes it: compact (`M10 20L30 40`) or spaced, absolute or relative, with `M`, `L`, `H`, `V`, `C`, `S`, `Q`, `T` and `Z` | 0.39.0 | [Path, path data](https://lpdf.io/docs/doc/layer/path/#path-data) |
 | Shapes in the flow: `rect`, `circle` and `ellipse` | 0.29.0 | [Shape](https://lpdf.io/docs/doc/layout/shape/) |
 | `opacity` on a box, which fades the box and everything in it as one | 0.28.0 | [Layout, opacity](https://lpdf.io/docs/doc/layout/#opacity) |
-| Drop shadows on boxes and on a layer's shapes | 0.28.0 | [Layout, shadow](https://lpdf.io/docs/doc/layout/#shadow) |
+| Drop shadows on boxes, and on a layer's `rect`, `circle` and `ellipse` | 0.28.0 | [Layout, shadow](https://lpdf.io/docs/doc/layout/#shadow) |
 | Gradients as a background or a fill | 0.28.0 | [Gradients](https://lpdf.io/docs/xml/schema/#gradients) |
 | Ruled and squared pages: lines by a step or by a count, drawn under everything else on a section's pages | 0.33.0 | [Rulings](https://lpdf.io/docs/xml/schema/#rulings) |
 | SVG images, drawn as vector | 0.35.0 | [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg) |
@@ -381,8 +442,15 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 |---|---|---|
 | Files embedded in the PDF, for the whole document, each with a name, a MIME type, a relationship and a description | 0.31.0 | [Attachments](https://lpdf.io/docs/attachments/) |
 
-- A file's bytes come from its `src`, which the SDK reads, in Java and C# through the engine's `srcFallback`, or from `loadFile` on the engine. A file with no bytes is refused.
-- A file holds 2 GB at most: a larger one is refused (`more than the 2 GB a PDF can say a file holds`). What its bytes cost of the render's [memory cap](#render-limits) differs by SDK: see [Attachments, size and memory](https://lpdf.io/docs/attachments/#size-and-memory).
+- A file's bytes come from its `src`, which the SDK reads, in Java and C#
+  through the engine's `srcFallback`, or from `loadFile` on the engine.
+  JavaScript [in a browser](#javascript-in-a-browser) reads no `src`. A
+  file that was loaded neither way is refused; a loaded file of no bytes is
+  embedded.
+- A file has no size limit of its own: its bytes count toward the render's
+  [memory cap](#render-limits), and what they cost of it differs by SDK:
+  see [Attachments, size and
+  memory](https://lpdf.io/docs/attachments/#size-and-memory).
 - Refused: two files with one name, a file without a name, a `relationship` that is not one of the five, and a `mime` that is not a type and a subtype.
 - Refused: attachments in a PDF/A-2 document (`can't be in a PDF/A-2 file`) and in a PDF/X document (`can't be in a PDF/X file`).
 - A file pinned to a spot on a page, or tied to one element, is not written.
@@ -398,6 +466,18 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 - Refused: an input that is not a PDF, a PDF that needs a password to open, a page the PDF doesn't have, a stamp with no `page`, a box with no `x` and `y` and no `anchor`, a `width` or a `height` of 0, and a PNG with transparency on a PDF/A-1 file.
 - A stamp covers what is under it and removes nothing: it is not a redaction, and it is not a digital signature.
 - A stamped file is no longer linearized.
+- A stamp names its pages as a layer's `page` does: a page, a range such
+  as `2-4` or `5-last`, a list of them such as `1,3,5-last`, or `first`,
+  `last`, `odd`, `even` or `each`. Its box is placed by `x` and `y`, or by
+  `anchor` and offsets from that point of the page. In the box, `align` and
+  `justify` place the image, and `scale` sizes it: `fit`, the default,
+  shrinks a larger image and keeps a smaller one at its natural size, which
+  `maxGrow` lets it grow past, and `fill` takes the largest size that fits.
+  See [Stamping existing PDFs, options of a
+  stamp](https://lpdf.io/docs/stamp/#options-of-a-stamp).
+- Without a license key each stamped page gets the attribution line once,
+  however many stamps it has, linked to lpdf.io except on a tagged PDF.
+  Pages without a stamp get none.
 
 ## Merging PDFs for print
 
@@ -456,18 +536,57 @@ A document built in code can name the words an attribute takes as constants. Doc
   such as `'-5pt 3mm'`, is an error then.
 - The SDKs other than JavaScript take a string, so a word that is none of an attribute's values compiles and is refused when the document is rendered, with an error that names the words it takes.
 
+## JavaScript in a browser
+
+| Supported | Since | Docs |
+|---|---|---|
+| Rendering in a web page, with `initLpdf` from `@lpdfio/lpdf/browser`, the browser entry of the JavaScript SDK | 0.24.0 | [Installation, JavaScript in a browser](https://lpdf.io/docs/install/#javascript-in-a-browser) |
+
+- What `initLpdf` returns has `render`, `stamp`, `merge` and
+  `checkLicenseKey`, and the `load` methods: `loadFont`, `loadImage`,
+  `loadFile`, `loadProfile` and `loadMarkdownStyles`. `initLpdf` takes the
+  engine's options, `timeout` and `maxMemoryMb`, as its third argument.
+- Renders, stamps and merges run on a Web Worker, one at a time, since
+  0.33.0, so the page stays responsive. The worker starts from a `blob:`
+  URL: a page with a Content-Security-Policy allows `blob:` in `worker-src`,
+  and `'wasm-unsafe-eval'` in its `script-src`, or its `default-src` where
+  it sets no `script-src`, for the engine `initLpdf` compiles.
+- It reads no `src`: a font, an image, a file, a press profile and a
+  Markdown's styles come from the `load` methods.
+- It has none of the builders (`L`, `LChart`, `LMarkdown`), no
+  `CanvasTransform`, no `LCrossIndustryInvoice` and no `toXml`: its
+  `render` takes the XML of a document, or a `PdfDocument` tree made
+  elsewhere.
+
 ## Render limits
+
+Each limit past which a render stops, or a document, its data or a file it
+reads is refused. The range of an attribute's values, such as `widows`
+from 1 to 10, and how much a barcode holds are given in their areas.
 
 | Limit | Default | Set with | Since | Docs |
 |---|---|---|---|---|
 | Time: a render that runs longer stops with `The render timed out after 5 seconds.` | 5 seconds | `timeout` on the engine's options, in seconds, `0` for none | 0.33.0 | [Installation, time limit](https://lpdf.io/docs/install/#time-limit) |
 | Memory: a render that allocates more stops with `the render needs more memory than its cap of 1024 MB` | 1024 MB | `maxMemoryMb` on the engine's options, from 1 to 4096 | 0.33.0 | [Installation, memory limit](https://lpdf.io/docs/install/#memory-limit) |
-| Nesting: 100 levels, `<lpdf>` included | 100 | Fixed | 0.33.0 | [XML schema, document structure](https://lpdf.io/docs/xml/schema/#document-structure) |
+| Nesting: 100 levels, `<lpdf>` included, so lists nest 47 deep | 100 | Fixed | 0.33.0 | [XML schema, document structure](https://lpdf.io/docs/xml/schema/#document-structure) |
+| The JSON of a document built in code: `the document tree's JSON nests its objects and arrays more than 256 levels deep` | 256 | Fixed | 0.33.0 | [XML schema, document structure](https://lpdf.io/docs/xml/schema/#document-structure) |
+| The JSON of the data: its objects and arrays nest 126 levels at most, and 127 in JavaScript. C# stopped at 63 before 0.39.0 | 126 | Fixed | 0.24.0 | [Data binding](https://lpdf.io/docs/data/binding/) |
+| Quotes and list items a Markdown nests in one another, and fewer of each in a mix | 31 quotes or 47 list items | Fixed | 0.33.0 | [Markdown, how deep it nests](https://lpdf.io/docs/doc/markdown/#how-deep-it-nests) |
+| Emphasis, strong text, strikethrough and links a Markdown nests in one another | 100 | Fixed | 0.33.0 | [Markdown, how deep it nests](https://lpdf.io/docs/doc/markdown/#how-deep-it-nests) |
+| The elements of an SVG image, once its `use`, marker and clip path references are followed | 100,000 | Fixed | 0.35.0 | [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg) |
+| The path commands of an SVG image | 1,000,000 | Fixed | 0.35.0 | [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg) |
+| The nesting of an SVG image, `use` included | 100 | Fixed | 0.35.0 | [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg) |
+| The XML nodes of an SVG image, text between the tags counted | 400,000 | Fixed | 0.35.0 | [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg) |
+| What the entities of an SVG image expand to | 1,000,000 bytes | Fixed | 0.35.0 | [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg) |
+| How deep the entities of an SVG image name one another | 10 levels | Fixed | 0.35.0 | [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg) |
 | Page size: 3pt at least in each size, and 14,400pt (200in) at most for a page that grows | 3pt to 14,400pt | Fixed | 0.36.0 | [Section, a page that grows](https://lpdf.io/docs/doc/section/#a-page-that-grows) |
 | The XML of an invoice and of an invoice map: 2,000,000 nodes at most, with no DTD | 2,000,000 | Fixed | 0.36.0 | [Factur-X / ZUGFeRD, what it checks](https://lpdf.io/docs/factur-x-zugferd/#what-it-checks) |
 | The categories of a chart, after the data is bound: `a chart holds 10,000 categories at most; the data of 'fixtures' gives 50,000` | 10,000 | Fixed | 0.39.0 | [Chart, limits](https://lpdf.io/docs/doc/layout/chart/#limits) |
 | The series of a chart, after the data is bound | 100 | Fixed | 0.39.0 | [Chart, limits](https://lpdf.io/docs/doc/layout/chart/#limits) |
 | The values of a chart, the total of a stack, `min` and `max`, either side of zero: `a chart holds values of 1,000,000,000,000,000 at most, either side of zero` | 1,000,000,000,000,000 | Fixed | 0.39.0 | [Chart, limits](https://lpdf.io/docs/doc/layout/chart/#limits) |
+| The files of a merge | 1,000 | Fixed | 0.36.0 | [Merging PDFs for print, files that are refused](https://lpdf.io/docs/merge/#files-that-are-refused) |
+| The content streams of a page to merge, when it has several, decoded together | 256 MiB | Fixed | 0.36.0 | [Merging PDFs for print](#merging-pdfs-for-print) |
+| The nesting of an object in a file to merge | 128 levels | Fixed | 0.36.0 | [Merging PDFs for print](#merging-pdfs-for-print) |
 
 - There is no limit on the size of the XML, or of a document built in code.
 - The engine makes no network calls.

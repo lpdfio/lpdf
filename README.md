@@ -4,7 +4,10 @@
 
 Render PDF documents from XML or from code in JavaScript, Python, Java, C# and PHP.
 
-With data binding, PDF/A, PDF/UA, PDF/X and Factur-X / ZUGFeRD.
+With data binding, charts, PDF/A, PDF/UA, PDF/X and Factur-X / ZUGFeRD.
+
+Stamp PNG images onto existing PDFs, and merge PDFs into one file for
+print.
 
 ## Example
 
@@ -37,7 +40,8 @@ Every SDK renders it with `render`, and each SDK's README builds the same docume
 
 ### JavaScript
 
-[github.com/lpdfio/lpdf-js](https://github.com/lpdfio/lpdf-js)  -  npm package [`@lpdfio/lpdf`](https://www.npmjs.com/package/@lpdfio/lpdf)  -  Node.js 20+
+[github.com/lpdfio/lpdf-js](https://github.com/lpdfio/lpdf-js)  -  npm package [`@lpdfio/lpdf`](https://www.npmjs.com/package/@lpdfio/lpdf)  -
+Node.js 20+, or a browser through `@lpdfio/lpdf/browser`
 
 ```bash
 npm install @lpdfio/lpdf
@@ -73,7 +77,9 @@ dotnet add package Lpdfio.Lpdf
 
 ### PHP
 
-[github.com/lpdfio/lpdf-php](https://github.com/lpdfio/lpdf-php)  -  Composer package [`lpdfio/lpdf`](https://packagist.org/packages/lpdfio/lpdf)  -  PHP 8.2+
+[github.com/lpdfio/lpdf-php](https://github.com/lpdfio/lpdf-php)  -  Composer package [`lpdfio/lpdf`](https://packagist.org/packages/lpdfio/lpdf)  -
+PHP 8.2+ with `ext-dom`, and `ext-ffi` on Linux with glibc 2.17+ (x86_64,
+arm64) or the `wasmtime` program on the `PATH`
 
 ```bash
 composer require lpdfio/lpdf
@@ -87,7 +93,12 @@ A PDF viewer, a PDF preview and export for Markdown files, a visual diff for PDF
 
 ## Features
 
-[FEATURES.md](FEATURES.md) lists the PDF standards, image formats, colors, fonts, layout elements, barcodes and output options of Lpdf, each with the version it is in since and its limits, and says which of them combine.
+[FEATURES.md](FEATURES.md) lists what Lpdf supports, each with the version
+it is in since and its limits: the PDF standards and output options and
+which of them combine, images, color, fonts and text, layout, barcodes,
+charts, forms, graphics, attachments, stamping existing PDFs, merging PDFs
+for print, data binding, the constants of the SDKs, JavaScript in a
+browser, and the render limits.
 
 ## Docs
 
