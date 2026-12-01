@@ -2913,146 +2913,45 @@ impl PathSink for PathBounds {
     fn close_path(&mut self) {}
 }
 
-/// Parse an SVG-like path string and emit PDF path operators.
-/// Supports: M/m, L/l, H/h, V/v, C/c, Q/q, Z/z.
-/// Y-coordinates are flipped (canvas top-down → PDF bottom-up).
+/// Draw a layer's path data into `content`, its y flipped (canvas top-down → PDF bottom-up). The data was checked
+/// when the document was read (`check_path_data` in `canvas.rs`), and the engine's own paths are lines: it holds no
+/// arc, so the simplifying parser gives absolute lines, cubic and quadratic curves and closes, and does no trig, and
+/// every point is a finite `f32`.
 fn emit_svg_path(content: &mut impl PathSink, d: &str, page_h: f32) {
+    use svgtypes::SimplePathSegment as Segment;
     let flip = |y: f32| page_h - y;
-
-    // Tokenise: split on whitespace and commas, preserve command letters.
-    let tokens: Vec<&str> = d.split(|c: char| c == ',' || c.is_whitespace())
-        .filter(|s| !s.is_empty())
-        .collect();
-
-    let mut i     = 0;
-    let mut cur_x = 0.0_f32;
-    let mut cur_y = 0.0_f32;
-
-    while i < tokens.len() {
-        let cmd = tokens[i];
-        i += 1;
-
-        // Helper closures to consume the next f32 token.
-        let next_f = |i: &mut usize| -> f32 {
-            if *i < tokens.len() {
-                let v = crate::tokens::parse_number(tokens[*i]).unwrap_or(0.0);
-                *i += 1;
-                v
-            } else {
-                0.0
+    // Where the pen is, for a quadratic curve, and where its subpath began, where a close takes it.
+    let (mut at, mut start) = ((0.0_f32, 0.0_f32), (0.0_f32, 0.0_f32));
+    for segment in svgtypes::SimplifyingPathParser::from(d).map_while(Result::ok) {
+        match segment {
+            Segment::MoveTo { x, y } => {
+                at = (x as f32, y as f32);
+                start = at;
+                content.move_to(at.0, flip(at.1));
             }
-        };
-
-        match cmd {
-            "M" => {
-                let x = next_f(&mut i); let y = next_f(&mut i);
-                content.move_to(x, flip(y));
-                cur_x = x; cur_y = y;
-                // Implicit subsequent L commands.
-                while i < tokens.len() && crate::tokens::parse_number(tokens[i]).is_some() {
-                    let lx = next_f(&mut i); let ly = next_f(&mut i);
-                    content.line_to(lx, flip(ly));
-                    cur_x = lx; cur_y = ly;
-                }
+            Segment::LineTo { x, y } => {
+                at = (x as f32, y as f32);
+                content.line_to(at.0, flip(at.1));
             }
-            "m" => {
-                let dx = next_f(&mut i); let dy = next_f(&mut i);
-                cur_x += dx; cur_y += dy;
-                content.move_to(cur_x, flip(cur_y));
-                while i < tokens.len() && crate::tokens::parse_number(tokens[i]).is_some() {
-                    let dx2 = next_f(&mut i); let dy2 = next_f(&mut i);
-                    cur_x += dx2; cur_y += dy2;
-                    content.line_to(cur_x, flip(cur_y));
-                }
+            Segment::CurveTo { x1, y1, x2, y2, x, y } => {
+                at = (x as f32, y as f32);
+                content.cubic_to(x1 as f32, flip(y1 as f32), x2 as f32, flip(y2 as f32), at.0, flip(at.1));
             }
-            "L" => {
-                let x = next_f(&mut i); let y = next_f(&mut i);
-                content.line_to(x, flip(y));
-                cur_x = x; cur_y = y;
-                while i < tokens.len() && crate::tokens::parse_number(tokens[i]).is_some() {
-                    let lx = next_f(&mut i); let ly = next_f(&mut i);
-                    content.line_to(lx, flip(ly));
-                    cur_x = lx; cur_y = ly;
-                }
+            Segment::Quadratic { x1, y1, x, y } => {
+                // The cubic curve a quadratic one is: each control point two thirds of the way from its end to the
+                // quadratic's control point.
+                let (qx, qy, ex, ey) = (x1 as f32, y1 as f32, x as f32, y as f32);
+                let cp1x = at.0 + (qx - at.0) * 2.0 / 3.0;
+                let cp1y = at.1 + (qy - at.1) * 2.0 / 3.0;
+                let cp2x = ex + (qx - ex) * 2.0 / 3.0;
+                let cp2y = ey + (qy - ey) * 2.0 / 3.0;
+                content.cubic_to(cp1x, flip(cp1y), cp2x, flip(cp2y), ex, flip(ey));
+                at = (ex, ey);
             }
-            "l" => {
-                let dx = next_f(&mut i); let dy = next_f(&mut i);
-                cur_x += dx; cur_y += dy;
-                content.line_to(cur_x, flip(cur_y));
-                while i < tokens.len() && crate::tokens::parse_number(tokens[i]).is_some() {
-                    let dx2 = next_f(&mut i); let dy2 = next_f(&mut i);
-                    cur_x += dx2; cur_y += dy2;
-                    content.line_to(cur_x, flip(cur_y));
-                }
-            }
-            "H" => {
-                let x = next_f(&mut i);
-                content.line_to(x, flip(cur_y));
-                cur_x = x;
-            }
-            "h" => {
-                cur_x += next_f(&mut i);
-                content.line_to(cur_x, flip(cur_y));
-            }
-            "V" => {
-                let y = next_f(&mut i);
-                content.line_to(cur_x, flip(y));
-                cur_y = y;
-            }
-            "v" => {
-                cur_y += next_f(&mut i);
-                content.line_to(cur_x, flip(cur_y));
-            }
-            "C" => {
-                while i < tokens.len() && (crate::tokens::parse_number(tokens[i]).is_some() || tokens[i].starts_with('-')) {
-                    let x1 = next_f(&mut i); let y1 = next_f(&mut i);
-                    let x2 = next_f(&mut i); let y2 = next_f(&mut i);
-                    let x  = next_f(&mut i); let y  = next_f(&mut i);
-                    content.cubic_to(x1, flip(y1), x2, flip(y2), x, flip(y));
-                    cur_x = x; cur_y = y;
-                }
-            }
-            "c" => {
-                while i < tokens.len() && (crate::tokens::parse_number(tokens[i]).is_some() || tokens[i].starts_with('-')) {
-                    let dx1 = next_f(&mut i); let dy1 = next_f(&mut i);
-                    let dx2 = next_f(&mut i); let dy2 = next_f(&mut i);
-                    let dx  = next_f(&mut i); let dy  = next_f(&mut i);
-                    content.cubic_to(cur_x + dx1, flip(cur_y + dy1), cur_x + dx2, flip(cur_y + dy2), cur_x + dx, flip(cur_y + dy));
-                    cur_x += dx; cur_y += dy;
-                }
-            }
-            "Q" => {
-                // Quadratic Bézier → convert to cubic.
-                while i < tokens.len() && (crate::tokens::parse_number(tokens[i]).is_some() || tokens[i].starts_with('-')) {
-                    let qx1 = next_f(&mut i); let qy1 = next_f(&mut i);
-                    let x   = next_f(&mut i); let y   = next_f(&mut i);
-                    // Cubic control points: cp1 = start + 2/3*(qp1-start), cp2 = end + 2/3*(qp1-end)
-                    let cp1x = cur_x + (qx1 - cur_x) * 2.0 / 3.0;
-                    let cp1y = cur_y + (qy1 - cur_y) * 2.0 / 3.0;
-                    let cp2x = x     + (qx1 - x)     * 2.0 / 3.0;
-                    let cp2y = y     + (qy1 - y)      * 2.0 / 3.0;
-                    content.cubic_to(cp1x, flip(cp1y), cp2x, flip(cp2y), x, flip(y));
-                    cur_x = x; cur_y = y;
-                }
-            }
-            "q" => {
-                while i < tokens.len() && (crate::tokens::parse_number(tokens[i]).is_some() || tokens[i].starts_with('-')) {
-                    let dqx1 = next_f(&mut i); let dqy1 = next_f(&mut i);
-                    let dx   = next_f(&mut i); let dy   = next_f(&mut i);
-                    let qx1 = cur_x + dqx1; let qy1 = cur_y + dqy1;
-                    let ex  = cur_x + dx;   let ey  = cur_y + dy;
-                    let cp1x = cur_x + (qx1 - cur_x) * 2.0 / 3.0;
-                    let cp1y = cur_y + (qy1 - cur_y) * 2.0 / 3.0;
-                    let cp2x = ex    + (qx1 - ex)    * 2.0 / 3.0;
-                    let cp2y = ey    + (qy1 - ey)     * 2.0 / 3.0;
-                    content.cubic_to(cp1x, flip(cp1y), cp2x, flip(cp2y), ex, flip(ey));
-                    cur_x = ex; cur_y = ey;
-                }
-            }
-            "Z" | "z" => {
+            Segment::ClosePath => {
                 content.close_path();
+                at = start;
             }
-            _ => {}
         }
     }
 }

@@ -385,39 +385,52 @@ fn the_schema_takes_a_bare_zero_in_every_type_that_holds_a_length() {
     }
 }
 
-/// A stroke dash, a layer's transform and a path's `d` hold plain numbers, not lengths. A number that is not finite is
-/// read as any other word there is: no number. It used to be written into the page as `inf`.
+/// A stroke dash holds plain numbers, not lengths. A number that is not finite is read as any other word there is:
+/// no number. It used to be written into the page as `inf`.
 #[test]
-fn a_number_that_is_not_finite_in_a_stroke_dash_a_transform_or_a_path_is_no_number() {
+fn a_number_that_is_not_finite_in_a_stroke_dash_is_no_number() {
     let dash = |number: &str| document("", &format!(r##"<layer><path d="M 10 10 L 50 50" stroke="#000000" stroke-dash="{number} 2"/></layer>"##));
-    let transform = |number: &str| document("", &format!(r##"<layer transform="translate({number} 5)"><rect x="1pt" y="1pt" width="9pt" height="9pt" fill="#cccccc"/></layer>"##));
-    let path = |number: &str| document("", &format!(r##"<layer><path d="M {number} 0 L 50 50" stroke="#000000"/></layer>"##));
-    for (what, place) in [("a stroke dash", &dash as &dyn Fn(&str) -> String), ("a transform", &transform), ("a path", &path)] {
-        let no_number = render_xml(&place("word")).unwrap_or_else(|e| panic!("{what}: {e}"));
-        for number in ["inf", "-inf", "infinity", "NaN", "1e999"] {
-            let read = render_xml(&place(number)).unwrap_or_else(|e| panic!("{what} with {number}: {e}"));
-            assert!(read == no_number, "{what}: {number} is read as a word, not as a number");
-        }
-        assert!(render_xml(&place("3")).unwrap() != no_number, "{what}: a real number still counts");
+    let no_number = render_xml(&dash("word")).unwrap();
+    for number in ["inf", "-inf", "infinity", "NaN", "1e999"] {
+        let read = render_xml(&dash(number)).unwrap_or_else(|e| panic!("{number}: {e}"));
+        assert!(read == no_number, "{number} is read as a word, not as a number");
     }
+    assert!(render_xml(&dash("3")).unwrap() != no_number, "a real number still counts");
 }
 
-/// The groups after the first of a path command: a number goes on drawing, a word ends the path. `inf` and `NaN` are
-/// words there, for each of the eight commands that repeat.
+/// A layer's transform and a path's `d` hold plain numbers, not lengths, and a word or a number that is not finite
+/// in either is an error that names it: it used to be read as no number, and the layer was drawn without it.
 #[test]
-fn a_repeated_group_of_every_path_command_reads_a_number_that_is_not_finite_as_a_word() {
-    for (command, size) in [("M", 2), ("m", 2), ("L", 2), ("l", 2), ("C", 6), ("c", 6), ("Q", 4), ("q", 4)] {
+fn a_word_or_a_number_that_is_not_finite_in_a_transform_or_a_path_is_an_error() {
+    let transform = |number: &str| document("", &format!(r##"<layer transform="translate({number} 5)"><rect x="1pt" y="1pt" width="9pt" height="9pt" fill="#cccccc"/></layer>"##));
+    let path = |number: &str| document("", &format!(r##"<layer><path d="M {number} 0 L 50 50" stroke="#000000"/></layer>"##));
+    for number in ["word", "inf", "-inf", "infinity", "NaN", "1e999"] {
+        let error = render_xml(&transform(number)).expect_err(number);
+        assert!(error.contains(&format!("'{number}' is not a number")), "{error}");
+        let error = render_xml(&path(number)).expect_err(number);
+        assert!(error.contains("the path data can't be read at character 3"), "{error}");
+    }
+    render_xml(&transform("3")).unwrap();
+    render_xml(&path("3")).unwrap();
+}
+
+/// The groups after the first of a path command: a word or a number that is not finite there is an error at its
+/// character, for each command that repeats.
+#[test]
+fn a_word_or_a_number_that_is_not_finite_in_a_repeated_group_of_every_path_command_is_an_error_at_its_character() {
+    for (command, size) in [
+        ("M", 2), ("m", 2), ("L", 2), ("l", 2), ("H", 1), ("h", 1), ("V", 1), ("v", 1),
+        ("C", 6), ("c", 6), ("S", 4), ("s", 4), ("Q", 4), ("q", 4), ("T", 2), ("t", 2),
+    ] {
         let numbers = |count: usize| (1..=count).map(|n| (n * 10).to_string()).collect::<Vec<_>>().join(" ");
         // A first group, then a group that starts with `probe` and holds the rest of its numbers.
-        let path = |probe: &str| {
-            let d = format!("M 5 5 {command} {} {probe} {}", numbers(size), numbers(size - 1));
-            document("", &format!(r##"<layer><path d="{d}" stroke="#000000"/></layer>"##))
-        };
-        let word = render_xml(&path("word")).unwrap_or_else(|e| panic!("{command}: {e}"));
-        for probe in ["inf", "NaN", "infinity", "1e999"] {
-            let read = render_xml(&path(probe)).unwrap_or_else(|e| panic!("{command} with {probe}: {e}"));
-            assert!(read == word, "{command}: {probe} in a repeated group is read as a word, which ends the path");
+        let d = |probe: &str| format!("M 5 5 {command} {} {probe} {}", numbers(size), numbers(size - 1)).trim_end().to_string();
+        let path = |probe: &str| document("", &format!(r##"<layer><path d="{}" stroke="#000000"/></layer>"##, d(probe)));
+        for probe in ["word", "inf", "NaN", "infinity", "1e999"] {
+            let at = d(probe).find(probe).unwrap() + 1;
+            let error = render_xml(&path(probe)).expect_err(&d(probe));
+            assert!(error.contains(&format!("the path data can't be read at character {at}")), "{command}: {error}");
         }
-        assert!(render_xml(&path("3")).unwrap() != word, "{command}: a number in a repeated group still draws");
+        render_xml(&path("3")).unwrap_or_else(|e| panic!("{command}: a number in a repeated group draws: {e}"));
     }
 }

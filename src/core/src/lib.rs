@@ -1137,6 +1137,9 @@ mod spot_render_tests;
 mod length_unit_tests;
 
 #[cfg(test)]
+mod layer_path_tests;
+
+#[cfg(test)]
 mod grow_render_tests;
 
 #[cfg(test)]
