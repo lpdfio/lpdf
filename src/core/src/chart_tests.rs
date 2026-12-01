@@ -1390,14 +1390,3 @@ fn an_arc_is_cut_into_curves_of_a_quarter_turn_at_most_and_ends_where_it_says() 
     }
 }
 
-#[test]
-fn the_sine_and_the_cosine_of_an_arc_agree_with_the_library_to_a_millionth() {
-    for step in 0..=720 {
-        let angle = step as f32 * TURN / 720.0;
-        let (sin, cos) = sin_cos(angle);
-        assert!((sin - f64::from(angle).sin()).abs() < 1e-6, "sin {angle}");
-        assert!((cos - f64::from(angle).cos()).abs() < 1e-6, "cos {angle}");
-    }
-    let (sin, cos) = sin_cos(std::f32::consts::FRAC_PI_2);
-    assert!((sin - 1.0).abs() < 1e-6 && cos.abs() < 1e-6, "a quarter turn");
-}

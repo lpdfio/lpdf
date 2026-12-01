@@ -2799,8 +2799,9 @@ fn gradient_matrix(gradient: &Gradient, x: f32, y: f32, w: f32, h: f32) -> [f32;
     let (center_x, center_y) = (x + w / 2.0, y + h / 2.0);
     match gradient.kind {
         GradientKind::Linear => {
-            let (sin, cos) = gradient.angle.to_radians().sin_cos();
-            let (sin, cos) = (snap_to_zero(sin), snap_to_zero(cos));
+            // The engine's own sine and cosine, so every build writes the same numbers.
+            let (sin, cos) = crate::angles::sin_cos(gradient.angle.to_radians());
+            let (sin, cos) = (snap_to_zero(sin as f32), snap_to_zero(cos as f32));
             // Angles run from the top of the box, and PDF's y points up.
             let (dx, dy) = (sin, -cos);
             // The line is as long as the box is along it, so the first and last colors reach the corners.

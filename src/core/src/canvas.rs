@@ -334,11 +334,11 @@ fn parse_transform(s: &str) -> Result<Option<[f32; 6]>, String> {
     Ok((ctm != [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]).then_some(ctm))
 }
 
-/// The CTM that turns by `deg` degrees around `cx`, `cy`.
+/// The CTM that turns by `deg` degrees around `cx`, `cy`, with the engine's own sine and cosine, so every build
+/// writes the same numbers.
 fn rotation(deg: f32, cx: f32, cy: f32) -> [f32; 6] {
-    let rad = deg.to_radians();
-    let cos = rad.cos();
-    let sin = rad.sin();
+    let (sin, cos) = crate::angles::sin_cos(deg.to_radians());
+    let (sin, cos) = (sin as f32, cos as f32);
     let e = cx - cx * cos + cy * sin;
     let f = cy - cx * sin - cy * cos;
     [cos, sin, -sin, cos, e, f]

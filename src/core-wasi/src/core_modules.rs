@@ -58,6 +58,8 @@ mod page_numbers;
 mod page_scope;
 #[path = "../../core/src/canvas.rs"]
 mod canvas;
+#[path = "../../core/src/angles.rs"]
+mod angles;
 #[path = "../../core/src/chart.rs"]
 mod chart;
 #[path = "../../core/src/ruling.rs"]
