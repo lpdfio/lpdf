@@ -1151,9 +1151,10 @@ fn tweaks() -> HashMap<String, Tweak> {
 
     // Form fields: an option of one type shows on that type.
     add("field@options", Tweak::default().set("type", "dropdown"));
-    // A radio button has a group, so each group is compared with another one, and the radio type is tried in one.
+    // A radio button has a group and a value, so each group is compared with another one, and the radio type is
+    // tried with both.
     add("field@group", Tweak::default().set("type", "radio").set("value", "a").set("group", "g"));
-    add("field@type", Tweak::default().for_values(&["radio"], "group", "g"));
+    add("field@type", Tweak::default().for_values(&["radio"], "group", "g").for_values(&["radio"], "value", "a"));
     add("field@checked", Tweak::default().set("type", "checkbox"));
     add("field@action-url", Tweak::default().set("type", "button"));
     add("field@label", Tweak::default().set("type", "button"));
