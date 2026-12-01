@@ -341,6 +341,8 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
   the form sends when it is chosen. `required` and `readonly` on any button
   of a group make the whole group required or read-only. A radio button is
   drawn as a circle, and `background` and `border` on one are refused.
+- `label` is a push button's caption. The other kinds draw no label, and
+  refuse one (`label is for a button, and the field 'name' is a checkbox`).
 
 ## Graphics
 

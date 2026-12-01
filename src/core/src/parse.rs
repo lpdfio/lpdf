@@ -1066,6 +1066,19 @@ pub enum FieldKind {
     Button,
 }
 
+impl FieldKind {
+    /// The kind as an error names it: "a checkbox".
+    fn named(&self) -> &'static str {
+        match self {
+            FieldKind::Text => "a text field",
+            FieldKind::Checkbox => "a checkbox",
+            FieldKind::Dropdown => "a dropdown",
+            FieldKind::Radio => "a radio button",
+            FieldKind::Button => "a button",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum BarcodeType {
     Qr,
@@ -4497,6 +4510,13 @@ fn apply_field_attrs(
                   .map_err(|_| format!("<field> invalid height '{v}'"))?
         );
     }
+    // A button draws its label as its caption, and the other kinds draw none: a text beside them names them.
+    if let Some(kind) = node.field_kind.as_ref().filter(|kind| **kind != FieldKind::Button)
+        && a.get("label").is_some()
+    {
+        let name = node.field_name.as_deref().unwrap_or_default();
+        return Err(format!("label is for a button, and the field '{name}' is {}", kind.named()));
+    }
     if node.field_kind == Some(FieldKind::Radio) {
         check_radio_button(node, a)?;
     }
@@ -7709,6 +7729,24 @@ mod tests {
         }
         let checkbox = r##"<field type="checkbox" name="x" background="#eee" border="1pt #000"/>"##;
         assert!(parse(&minimal(checkbox)).is_ok(), "a checkbox draws both");
+    }
+
+    #[test]
+    fn a_label_on_a_field_that_is_not_a_button_is_an_error() {
+        for (kind, extra, named) in [
+            ("text", "", "a text field"),
+            ("checkbox", "", "a checkbox"),
+            ("dropdown", r#"options="S,M""#, "a dropdown"),
+            ("radio", r#"group="g" value="a""#, "a radio button"),
+        ] {
+            let field = format!(r#"<field type="{kind}" name="x" label="Name" {extra}/>"#);
+            let err = parse(&minimal(&field)).unwrap_err();
+            assert!(err.ends_with(&format!("label is for a button, and the field 'x' is {named}")), "{err}");
+        }
+        let tree = r#"{"version":1,"type":"document","attrs":{},"nodes":[{"type":"section","attrs":{},"nodes":[
+            {"type":"layout","nodes":[{"type":"field","attrs":{"type":"checkbox","name":"x","label":"Name"}}]}]}]}"#;
+        assert!(parse_tree(tree).unwrap_err().contains("label is for a button"), "from a tree");
+        assert!(parse(&minimal(r#"<field type="button" name="x" label="Send"/>"#)).is_ok(), "a button draws its label");
     }
 
     #[test]
