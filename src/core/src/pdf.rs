@@ -36,7 +36,7 @@ use std::rc::Rc;
 
 use pdf_writer::{Content, Filter, Name, Pdf, Rect, Ref, Str, TextStr};
 use pdf_writer::writers::{ExtGraphicsState, Resources};
-use pdf_writer::types::{ActionType, AnnotationFlags, AnnotationType, CheckBoxState, CidFontType, FieldFlags, FieldType, FontFlags, FunctionShadingType, HighlightEffect, LineCapStyle, LineJoinStyle, OutputIntentSubtype, OverprintMode, PageMode, Predictor, TabOrder, TableHeaderScope, TextRenderingMode, TrappingStatus};
+use pdf_writer::types::{ActionType, AnnotationFlags, AnnotationType, CheckBoxState, CidFontType, FieldFlags, FieldType, FontFlags, FormActionFlags, FunctionShadingType, HighlightEffect, LineCapStyle, LineJoinStyle, OutputIntentSubtype, OverprintMode, PageMode, Predictor, TabOrder, TableHeaderScope, TextRenderingMode, TrappingStatus};
 use md5::{Digest, Md5};
 use ttf_parser::{Face, Permissions};
 use miniz_oxide::deflate::compress_to_vec_zlib;
@@ -4592,12 +4592,13 @@ fn write_fields(
                 aw.appearance()
                   .normal()
                   .stream(fa.ap_ids[0]);
-                // Submit action: if action_url is set, add a submit-form action.
+                // A submit-form action names its target as a URL file specification under /F (ISO 32000-1,
+                // 12.7.5.2), and asks for the fields as a web form, which any server reads as a form post: without
+                // the flag a viewer sends FDF.
                 if let Some(url) = &field.action_url {
-                    let url_bytes = url.as_bytes().to_vec();
-                    aw.action()
-                      .action_type(ActionType::SubmitForm)
-                      .uri(Str(&url_bytes));
+                    let mut action = aw.action();
+                    action.action_type(ActionType::SubmitForm).form_flags(FormActionFlags::EXPORT_FORMAT);
+                    action.file_spec().file_system(Name(b"URL")).path(Str(url.as_bytes()));
                 }
             }
         }
@@ -6037,6 +6038,23 @@ mod tests {
         let bordered = render_as(r#"<field type="button" name="b" label="Send" border="2pt #ff0000" width="80pt" height="24pt"/>"#, true);
         let (_, with) = &appearances(&bordered, 80.0, 24.0)[0];
         assert!(with.contains("1 0 0 RG\n2 w\n") && with.contains("re\nB\n"), "filled and stroked in red: {with}");
+    }
+
+    #[test]
+    fn a_button_submits_the_form_as_a_web_form_to_its_url() {
+        let url = "https://example.com/forms/send?id=7";
+        let pdf = render_as(&format!(r#"<field type="button" name="send" label="Send" action-url="{url}" width="80pt"/>"#), true);
+        let doc = lopdf::Document::load_mem(&pdf).expect("the PDF loads");
+        let action = doc.objects.values()
+            .filter_map(|object| object.as_dict().ok())
+            .find_map(|dict| dict.get(b"A").ok().and_then(|a| a.as_dict().ok()))
+            .expect("the button has an action");
+        assert_eq!(action.get(b"S").and_then(|s| s.as_name()).ok(), Some(&b"SubmitForm"[..]));
+        let target = action.get(b"F").and_then(|f| f.as_dict()).expect("/F is a file specification");
+        assert_eq!(target.get(b"FS").and_then(|fs| fs.as_name()).ok(), Some(&b"URL"[..]));
+        assert_eq!(target.get(b"F").and_then(|f| f.as_str()).ok(), Some(url.as_bytes()));
+        assert_eq!(action.get(b"Flags").and_then(|f| f.as_i64()).ok(), Some(FormActionFlags::EXPORT_FORMAT.bits() as i64));
+        assert!(action.get(b"URI").is_err(), "no /URI, the key of a link's action: {action:?}");
     }
 
     #[test]
