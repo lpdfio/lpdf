@@ -536,16 +536,9 @@ fn parse_clip(s: &str) -> Result<[f32; 4], String> {
     Ok([parse_signed_measurement(x)?, parse_signed_measurement(y)?, parse_measurement(w)?, parse_measurement(h)?])
 }
 
-/// What a layer reads of the data: whether it is drawn, not what it says.
-const LAYER_DATA: &str = "'data-value' and 'data-source' do not apply to a layer: it takes data-if and data-if-not, \
-    and the elements in it take data-value";
-
 /// Parse a `<layer>` element.
 pub(crate) fn parse_layer_elem(elem: &roxmltree::Node, ctx: &LayerContext) -> Result<CanvasLayer, String> {
     let located = |e: String| format!("<layer>{}: {e}", node_loc(elem));
-    if elem.attribute("data-value").is_some() || elem.attribute("data-source").is_some() {
-        return Err(located(LAYER_DATA.into()));
-    }
     let page = elem.attribute("page")
         .map(parse_page_scope)
         .transpose()
@@ -579,9 +572,6 @@ pub(crate) fn parse_layer_elem(elem: &roxmltree::Node, ctx: &LayerContext) -> Re
 
 /// Parse a layer from a JSON tree node.
 pub(crate) fn parse_tree_layer(json: &serde_json::Value, ctx: &LayerContext) -> Result<CanvasLayer, String> {
-    if jattr(json, "data-value").is_some() || jattr(json, "data-source").is_some() {
-        return Err(format!("layer: {LAYER_DATA}"));
-    }
     let page = jattr(json, "page").map(parse_page_scope).transpose()?;
     let opacity = jattr(json, "opacity")
         .map(|v| v.parse::<f32>().map_err(|_| format!("invalid layer opacity '{v}'")))

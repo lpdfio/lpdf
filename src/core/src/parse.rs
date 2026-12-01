@@ -3392,9 +3392,6 @@ fn at_node_attrs(
     hint:         &str,
 ) -> Result<ParsedNode, String> {
     let data = read_data_attrs(a);
-    if data.data_source.is_some() {
-        return Err("'data-source' is not allowed here: every copy would sit in the same place, so a list belongs in the layout".into());
-    }
     let mut node = ParsedNode::default_for(kind.clone());
     check_bound_attrs(&kind, &data.bound)?;
     if !data.is_empty() {
@@ -7321,8 +7318,8 @@ mod tests {
 
         for (attrs, expected) in [
             (r#"clip="10pt 20pt""#, "expected x y w h"),
-            (r#"data-value="title""#, "do not apply to a layer"),
-            (r#"data-source="items""#, "do not apply to a layer"),
+            (r#"data-value="title""#, "a text-at or a barcode-at in it takes data-value"),
+            (r#"data-source="items""#, "so a list belongs in the layout"),
         ] {
             let xml = format!(r#"<lpdf version="1"><document size="A4"><section><layer {attrs}/></section></document></lpdf>"#);
             let err = parse(&xml).unwrap_err();

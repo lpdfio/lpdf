@@ -559,7 +559,7 @@ fn data_that_repeats_more_categories_or_series_than_a_chart_holds_is_refused_by_
 #[test]
 fn data_label_on_an_element_that_has_no_label_is_refused() {
     let error = error(r#"<text data-label="name">A</text>"#);
-    assert!(error.contains("'data-label' does not apply to this element"), "{error}");
+    assert!(error.ends_with("unknown attribute 'data-label' — expected data-color, data-value, data-source, data-if, data-if-not"), "{error}");
 }
 
 // ── Limits ────────────────────────────────────────────────────────────────────

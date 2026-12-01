@@ -4206,9 +4206,9 @@ mod tests {
 
     #[test]
     fn test_java_a_method_keeps_the_todo_comment_of_its_element_above_its_code() {
-        let xml = large_document(2, 1, 400).replacen("<section>", r#"<section data-if="show">"#, 1);
+        let xml = large_document(1, 4, 250).replacen("<column>", r#"<column data-if="show">"#, 1);
         let out = java(&xml);
-        assert!(out.contains("    static SectionNode section1() {\n        // TODO (Lpdf) data-if: show\n        return L.section(NoAttr, List.of("), "{out}");
+        assert!(out.contains("    static ContainerNode column1() {\n        // TODO (Lpdf) data-if: show\n        return L.column(NoAttr, List.of("), "{out}");
     }
 
     #[test]

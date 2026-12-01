@@ -28,6 +28,7 @@
 // It also writes the core's table of the attributes of every element and their types, src/core/src/schema_attrs.rs,
 // which the engine checks a document against on both of its paths, XML and the kit tree, and which `lpdf codegen`
 // reads to write a constant where the schema has one: the constants' members and the constants each attribute takes.
+// The table has the data-* attributes too, so a data attribute the element doesn't take is refused as any other is.
 //
 // Usage: node scripts/gen-sdk-api.mjs                      write the core's table and the files of the five SDKs under repos/
 //        node scripts/gen-sdk-api.mjs --check              list the files that differ, exit 1 if any do
@@ -600,8 +601,8 @@ function rustConst(element) {
 }
 
 /**
- * The core's table: a constant with the attributes of each element, in schema order and without the data-*
- * attributes, and `attributes_of`, which finds the element a name stands for where it is written. A name means the
+ * The core's table: a constant with the attributes of each element, in schema order, its data-* attributes
+ * included, and `attributes_of`, which finds the element a name stands for where it is written. A name means the
  * element declared in its parent when there is one, such as a row of the tokens or a rule of a markdown's styles;
  * in a layer only a drawing primitive, so that a layout element there is reported by the parser, not by its
  * attributes; anywhere else the top-level element.
@@ -613,13 +614,12 @@ function coreTable() {
         ...HEADER.map((h) => `// ${h}`), '',
         '//! The attributes of every element of lpdf.xsd and their types.', '',
         'use crate::attr_types::{Bound, Constant, Kind, Member};', '',
-        '/// The attributes of an element, in the order the schema lists them, without the data-* attributes.',
+        '/// The attributes of an element, in the order the schema lists them, its data-* attributes included.',
         'pub(crate) type Attributes = &\'static [(&\'static str, Kind)];', '',
     ];
     for (const element of elements) {
-        const attributes = element.attributes.filter((a) => !a.name.startsWith('data-'));
         lines.push(`const ${rustConst(element)}: Attributes = &[`);
-        for (const a of attributes) lines.push(`    ("${a.name}", ${rustKind(a)}),`);
+        for (const a of element.attributes) lines.push(`    ("${a.name}", ${rustKind(a)}),`);
         lines.push('];', '');
     }
     lines.push(
