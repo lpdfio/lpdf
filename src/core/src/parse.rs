@@ -4497,7 +4497,30 @@ fn apply_field_attrs(
                   .map_err(|_| format!("<field> invalid height '{v}'"))?
         );
     }
+    if node.field_kind == Some(FieldKind::Radio) {
+        check_radio_button(node, a)?;
+    }
 
+    Ok(())
+}
+
+/// A radio button is one of the buttons of a group, which is the field a PDF holds, so one without a group would
+/// have nothing to belong to. Its appearance is a circle, which draws no background or border.
+fn check_radio_button(node: &ParsedNode, a: &impl Attrs) -> Result<(), String> {
+    let name = node.field_name.as_deref().unwrap_or_default();
+    if node.field_group.as_deref().is_none_or(|group| group.trim().is_empty()) {
+        return Err(format!(
+            "the radio button '{name}' has no group: give the buttons of one choice the same group, such as group=\"plan\""
+        ));
+    }
+    for (attribute, kinds) in [
+        ("background", "a text field, a dropdown, a checkbox or a button"),
+        ("border", "a text field, a dropdown or a checkbox"),
+    ] {
+        if a.get(attribute).is_some() {
+            return Err(format!("{attribute} is for {kinds}, and the field '{name}' is a radio button"));
+        }
+    }
     Ok(())
 }
 
@@ -7637,6 +7660,38 @@ mod tests {
         assert!(err.contains("<field>"),  "{err}");
         assert!(err.contains("at line"), "{err}");
         assert!(err.contains("name"),     "{err}");
+    }
+
+    #[test]
+    fn a_radio_button_with_no_group_is_an_error_that_names_it() {
+        for field in [r#"<field type="radio" name="x" value="a"/>"#, r#"<field type="radio" name="x" value="a" group=" "/>"#] {
+            let err = parse(&minimal(field)).unwrap_err();
+            assert!(err.contains("<field>") && err.contains("at line"), "{err}");
+            assert!(err.contains("the radio button 'x' has no group") && err.contains("group=\"plan\""), "{err}");
+        }
+        let tree = r#"{"version":1,"type":"document","attrs":{},"nodes":[{"type":"section","attrs":{},"nodes":[
+            {"type":"layout","nodes":[{"type":"field","attrs":{"type":"radio","name":"x","value":"a"}}]}]}]}"#;
+        let err = parse_tree(tree).unwrap_err();
+        assert!(err.contains("the radio button 'x' has no group"), "{err}");
+    }
+
+    #[test]
+    fn a_background_or_a_border_on_a_radio_button_is_an_error() {
+        for (attribute, value, kinds) in [
+            ("background", "#eee", "a text field, a dropdown, a checkbox or a button"),
+            ("border", "1pt #000", "a text field, a dropdown or a checkbox"),
+        ] {
+            let field = format!(r#"<field type="radio" name="x" group="g" value="a" {attribute}="{value}"/>"#);
+            let err = parse(&minimal(&field)).unwrap_err();
+            assert!(err.ends_with(&format!("{attribute} is for {kinds}, and the field 'x' is a radio button")), "{err}");
+            let tree = format!(
+                r#"{{"version":1,"type":"document","attrs":{{}},"nodes":[{{"type":"section","attrs":{{}},"nodes":[
+                {{"type":"layout","nodes":[{{"type":"field","attrs":{{"type":"radio","name":"x","group":"g","value":"a","{attribute}":"{value}"}}}}]}}]}}]}}"#
+            );
+            assert!(parse_tree(&tree).unwrap_err().contains(&format!("{attribute} is for")), "{attribute} from a tree");
+        }
+        let checkbox = r##"<field type="checkbox" name="x" background="#eee" border="1pt #000"/>"##;
+        assert!(parse(&minimal(checkbox)).is_ok(), "a checkbox draws both");
     }
 
     #[test]

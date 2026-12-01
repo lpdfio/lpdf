@@ -335,6 +335,11 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 - The value of a text field and a dropdown is drawn in the field's appearance, in the field's font, black, from the left edge inside the border, so a viewer that shows the stored appearance as it is, such as Chrome's PDF viewer, shows the value before the field has focus. Its size fits the field's height, 55% of it and never under 6pt, as a push button's caption does; the field's `/DA` still leaves the size to a viewer that draws the field itself. A value longer than the field is cut off at its border.
 - PDF/UA and PDF/X refuse a form field: `the form field 'name' can't be in a PDF/X file`. PDF/A carries one in an embedded font, and refuses a push button (see [PDF/A](#pdfa)).
 - A field in print-only content is refused.
+- A radio button belongs to a `group`, which is the field the form holds,
+  and one with no group is refused (`the radio button 'name' has no group`).
+  `required` and `readonly` on any button of a group make the whole group
+  required or read-only. A radio button is drawn as a circle, and
+  `background` and `border` on one are refused.
 
 ## Graphics
 
