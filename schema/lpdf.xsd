@@ -815,16 +815,14 @@
        Shared attribute groups
   ============================================================ -->
 
-  <!-- Data-binding attrs valid on any layout element.
-       data-value  : dot-path to a scalar; replaces the element's text content.
+  <!-- Data binding on every element of the layout. An element takes the data attributes its declaration lists, and
+       any other name that starts with data- is refused.
        data-source : dot-path to an array; repeats this element once per item.
        data-if     : dot-path to a value; element is rendered only when truthy.
        data-if-not : dot-path to a value; element is rendered only when falsy. -->
   <xs:attributeGroup name="DataBindingAttrs">
-    <xs:attribute name="data-value"  type="xs:string"/>
     <xs:attribute name="data-source" type="xs:string"/>
-    <xs:attribute name="data-if"     type="xs:string"/>
-    <xs:attribute name="data-if-not" type="xs:string"/>
+    <xs:attributeGroup ref="DataConditionAttrs"/>
   </xs:attributeGroup>
 
   <!-- Data binding for a layer and the elements in it: a value, or whether they are drawn. They read single
@@ -833,8 +831,14 @@
     <xs:attribute name="data-if"     type="xs:string"/>
     <xs:attribute name="data-if-not" type="xs:string"/>
   </xs:attributeGroup>
-  <xs:attributeGroup name="DataValueAttrs">
+
+  <!-- data-value : dot-path to a scalar; replaces what the element shows: the words of a text, a code or a text-at,
+       the data of a barcode or a barcode-at, or the number of a chart's value. A field takes it too. -->
+  <xs:attributeGroup name="DataValueAttr">
     <xs:attribute name="data-value"  type="xs:string"/>
+  </xs:attributeGroup>
+  <xs:attributeGroup name="DataValueAttrs">
+    <xs:attributeGroup ref="DataValueAttr"/>
     <xs:attributeGroup ref="DataConditionAttrs"/>
   </xs:attributeGroup>
 
@@ -2398,6 +2402,7 @@
         <xs:element ref="span"/>
       </xs:choice>
       <xs:attributeGroup ref="FrameBoxAttrs"/>
+      <xs:attributeGroup ref="DataValueAttr"/>
       <xs:attributeGroup ref="WidthAttr"/>
       <xs:attribute name="tab-size">
         <xs:annotation>
@@ -2590,6 +2595,7 @@
       </xs:attribute>
       <xs:attribute name="paginate"   type="Paginate"/>
       <xs:attribute name="debug"      type="Boolean"/>
+      <xs:attributeGroup ref="DataValueAttr"/>
       <xs:attributeGroup ref="DataBindingAttrs"/>
       <xs:attributeGroup ref="OcgAttr"/>
     </xs:complexType>
@@ -2634,6 +2640,7 @@
                 <xs:complexType>
                   <xs:simpleContent>
                     <xs:extension base="ChartValueText">
+                      <xs:attributeGroup ref="DataValueAttr"/>
                       <xs:attributeGroup ref="DataBindingAttrs"/>
                     </xs:extension>
                   </xs:simpleContent>
@@ -2869,6 +2876,7 @@
       </xs:attribute>
       <xs:attribute name="paginate"  type="Paginate"/>
       <xs:attribute name="debug"     type="Boolean"/>
+      <xs:attributeGroup ref="DataValueAttr"/>
       <xs:attributeGroup ref="DataBindingAttrs"/>
       <xs:attributeGroup ref="OcgAttr"/>
     </xs:complexType>
@@ -3014,6 +3022,7 @@
       <xs:attribute name="height"     type="TokenScaleOrPt"/>
       <xs:attribute name="background" type="Color"/>
       <xs:attribute name="border"     type="BorderValue"/>
+      <xs:attributeGroup ref="DataValueAttr"/>
       <xs:attributeGroup ref="DataBindingAttrs"/>
       <xs:attributeGroup ref="OcgAttr"/>
     </xs:complexType>

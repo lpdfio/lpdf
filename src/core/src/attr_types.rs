@@ -6,7 +6,8 @@
 //!   boolean and a string for the rest, and any other JSON type is an error. Each typed value is then written as its
 //!   text, so the parser and `kit_to_xml` read every attribute as text, as they read XML.
 //!
-//! Left out on both paths: the `data-*` attributes, which bind a template to its data, and namespaced ones such as
+//! The `data-*` attributes, which bind a template to its data, are in the table too: an element takes the ones the
+//! schema gives it, and a misspelt one is refused, not dropped. Left out on both paths: namespaced attributes such as
 //! `xsi:noNamespaceSchemaLocation`, which point an editor at the schema. An element the schema doesn't have, or has
 //! elsewhere, is left to the parser, which says what to write instead.
 
@@ -182,17 +183,46 @@ pub(crate) fn number_text(kind: Kind, text: &str) -> Option<String> {
     }
 }
 
-fn names(attributes: Attributes, extra: &[&str]) -> String {
-    attributes.iter().map(|(name, _)| *name).chain(extra.iter().copied()).collect::<Vec<_>>().join(", ")
+fn is_data(name: &str) -> bool {
+    name.starts_with("data-")
+}
+
+/// The names an element takes that are of the same sort as `name`: its data attributes for a `data-` name, and the
+/// others, with the keys in `extra`, for any other name. An element that takes only data attributes lists those.
+fn names(attributes: Attributes, extra: &[&str], name: &str) -> String {
+    let all = || attributes.iter().map(|(known, _)| *known);
+    let names: Vec<&str> = if is_data(name) {
+        all().filter(|known| is_data(known)).collect()
+    } else {
+        let others: Vec<&str> = all().filter(|known| !is_data(known)).chain(extra.iter().copied()).collect();
+        if others.is_empty() { all().collect() } else { others }
+    };
+    names.join(", ")
 }
 
 /// The error for an attribute the element doesn't have: what to write instead, for a name the element used to
-/// take, or else the names it takes.
-fn unknown(element: &str, name: &str, expected: String) -> String {
-    match removed(element, name) {
-        Some(hint) => hint,
-        None if expected.is_empty() => format!("unknown attribute '{name}' — {element} takes no attributes"),
-        None => format!("unknown attribute '{name}' — expected {expected}"),
+/// take, or else the names it takes, its data attributes for a `data-` name.
+fn unknown(element: &str, name: &str, attributes: Attributes, extra: &[&str]) -> String {
+    if let Some(hint) = removed(element, name) {
+        return hint;
+    }
+    let expected = names(attributes, extra, name);
+    let why = data_reason(element, name).map(|reason| format!(": {reason}")).unwrap_or_default();
+    match (expected.is_empty(), is_data(name)) {
+        (true, true) => format!("unknown attribute '{name}' — {element} takes no data attributes{why}"),
+        (true, false) => format!("unknown attribute '{name}' — {element} takes no attributes"),
+        (false, _) => format!("unknown attribute '{name}' — expected {expected}{why}"),
+    }
+}
+
+/// Why a layer, or what it places, doesn't take a data attribute the layout's elements do.
+fn data_reason(element: &str, name: &str) -> Option<&'static str> {
+    match (element, name) {
+        ("layer", "data-value") => Some("a layer reads only whether it is drawn, and a text-at or a barcode-at in it takes data-value"),
+        ("layer" | "text-at" | "img-at" | "barcode-at", "data-source") => {
+            Some("every copy would sit in the same place, so a list belongs in the layout")
+        }
+        _ => None,
     }
 }
 
@@ -218,9 +248,9 @@ fn removed(element: &str, name: &str) -> Option<String> {
     Some(format!("'{name}' {hint}"))
 }
 
-/// True for an attribute that no element's table lists: data binding, or a namespaced one.
-fn left_out(name: &str) -> bool {
-    name.starts_with("data-") || name.contains(':')
+/// True for a namespaced attribute, which no element's table lists.
+fn namespaced(name: &str) -> bool {
+    name.contains(':')
 }
 
 // ── XML ───────────────────────────────────────────────────────────────────────
@@ -234,11 +264,11 @@ pub(crate) fn check_xml(root: roxmltree::Node) -> Result<(), String> {
         let Some(attributes) = attributes_of(parent, tag) else { continue };
         for attribute in element.attributes() {
             let name = attribute.name();
-            if attribute.namespace().is_some() || left_out(name) {
+            if attribute.namespace().is_some() {
                 continue;
             }
             let problem = match attributes.iter().find(|(known, _)| *known == name) {
-                None => unknown(tag, name, names(attributes, &[])),
+                None => unknown(tag, name, attributes, &[]),
                 Some((_, kind)) if !text_fits(*kind, attribute.value()) => {
                     format!("{name} must be {}, not \"{}\"", kind.describe(), attribute.value())
                 }
@@ -270,11 +300,11 @@ pub(crate) fn check_tree(root: &mut Value) -> Result<(), String> {
 /// attributes. Each error starts with `prefix`.
 fn check_attrs(prefix: &str, element: &str, attributes: Attributes, extra: &[&str], attrs: &mut Map<String, Value>) -> Result<(), String> {
     for (name, value) in attrs.iter_mut() {
-        if left_out(name) || extra.contains(&name.as_str()) || value.is_null() {
+        if namespaced(name) || extra.contains(&name.as_str()) || value.is_null() {
             continue;
         }
         let Some((_, kind)) = attributes.iter().find(|(known, _)| known == name) else {
-            return Err(format!("{prefix}: {}", unknown(element, name, names(attributes, extra))));
+            return Err(format!("{prefix}: {}", unknown(element, name, attributes, extra)));
         };
         match json_text(*kind, value) {
             Some(text) => *value = Value::String(text),
@@ -383,7 +413,7 @@ fn check_node(node: &mut Value, parent: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::kit_to_xml::kit_to_xml;
-    use crate::parse::{parse, parse_tree};
+    use crate::parse::{BoundAttr, NodeKind, parse, parse_tree};
 
     const SCHEMA_LOCATION: &str =
         r#"xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="lpdf.xsd""#;
@@ -475,9 +505,169 @@ mod tests {
     }
 
     #[test]
-    fn data_attributes_and_the_schema_location_are_left_out() {
+    fn the_data_attributes_an_element_takes_are_read_and_the_schema_location_is_left_out() {
         assert!(parse(&layout(r#"<text data-value="name" data-if="shown">a</text>"#)).is_ok());
         assert!(parse_tree(&tree("{}", r#"{"type":"text","attrs":{"data-value":"name"},"nodes":["a"]}"#)).is_ok());
+    }
+
+    /// The error of the XML `body` in a layout and of the tree `node` in one: they say the same past the place.
+    fn errors(body: &str, node: &str) -> [String; 2] {
+        let xml = parse(&layout(body)).unwrap_err();
+        let place = xml.find(": ").map_or(0, |at| at + 2);
+        [xml[place..].to_string(), parse_tree(&tree("{}", node)).unwrap_err()]
+    }
+
+    const TEXT_TAKES: &str = "expected data-color, data-value, data-source, data-if, data-if-not";
+
+    #[test]
+    fn a_misspelt_data_attribute_is_an_error_that_lists_the_data_attributes_the_element_takes() {
+        for name in ["data-vlaue", "data-if-nto", "data-valu", "data-"] {
+            let [xml, tree] = errors(
+                &format!(r#"<text {name}="total">a</text>"#),
+                &format!(r#"{{"type":"text","attrs":{{"{name}":"total"}},"nodes":["a"]}}"#),
+            );
+            assert_eq!(xml, format!("unknown attribute '{name}' — {TEXT_TAKES}"));
+            assert_eq!(tree, format!("text: unknown attribute '{name}' — {TEXT_TAKES}"));
+        }
+        let error = parse(&layout(r#"<text data-vlaue="total">a</text>"#)).unwrap_err();
+        assert!(error.starts_with("<text> at line 1, col "), "{error}");
+    }
+
+    #[test]
+    fn data_value_on_an_element_that_shows_no_value_is_an_error() {
+        for (body, takes) in [
+            (r#"<column data-value="v"/>"#, "data-source, data-if, data-if-not, data-color, data-background"),
+            (r#"<img name="logo" data-value="v"/>"#, "data-name, data-source, data-if, data-if-not"),
+            (r#"<link href="https://lpdf.io" data-value="v"><text>a</text></link>"#, "data-source, data-if, data-if-not, data-href"),
+            (r#"<divider data-value="v"/>"#, "data-source, data-if, data-if-not, data-color"),
+            (r#"<shape type="rect" data-value="v"/>"#, "data-source, data-if, data-if-not, data-fill"),
+            (r#"<chart type="bar" data-value="v"/>"#, "data-source, data-if, data-if-not, data-hole-text"),
+            (r#"<chart type="bar"><series data-value="v"/></chart>"#, "data-source, data-if, data-if-not, data-label, data-color"),
+            (r#"<chart type="bar"><category data-value="v"/></chart>"#, "data-source, data-if, data-if-not, data-label, data-color"),
+            (r#"<table data-value="v"/>"#, "data-source, data-if, data-if-not"),
+            (r#"<table><thead data-value="v"/></table>"#, "data-source, data-if, data-if-not"),
+            (r#"<table><tr data-value="v"/></table>"#, "data-source, data-if, data-if-not"),
+            (r#"<table><tr><td data-value="v"/></tr></table>"#, "data-source, data-if, data-if-not, data-color, data-background"),
+        ] {
+            for element in ["row", "list", "grid", "frame"].into_iter().filter(|_| body.starts_with("<column")).chain([""]) {
+                let body = if element.is_empty() { body.to_string() } else { body.replace("column", element) };
+                let error = parse(&layout(&body)).unwrap_err();
+                assert!(error.ends_with(&format!(": unknown attribute 'data-value' — expected {takes}")), "{body}: {error}");
+            }
+        }
+        let error = parse(&layout(r#"<list><li data-value="v"/></list>"#)).unwrap_err();
+        assert!(error.ends_with(": unknown attribute 'data-value' — expected data-source, data-if, data-if-not, data-color, data-background"), "{error}");
+        let error = parse_tree(&tree("{}", r#"{"type":"img","attrs":{"name":"logo","data-value":"v"}}"#)).unwrap_err();
+        assert_eq!(error, "img: unknown attribute 'data-value' — expected data-name, data-source, data-if, data-if-not");
+    }
+
+    #[test]
+    fn a_data_attribute_on_an_element_that_takes_none_says_so() {
+        let [xml, tree] = errors(
+            r#"<text>a <span data-value="v">b</span></text>"#,
+            r#"{"type":"text","attrs":{},"nodes":["a ",{"type":"span","attrs":{"data-value":"v"},"nodes":["b"]}]}"#,
+        );
+        assert_eq!(xml, "unknown attribute 'data-value' — span takes no data attributes");
+        assert_eq!(tree, "span: unknown attribute 'data-value' — span takes no data attributes");
+        // A shape in a layer takes no data attributes: the layer's data-if decides whether it is drawn.
+        let error = parse(&xml_layer(r#"<rect x="0pt" y="0pt" width="9pt" height="9pt" data-if="draft"/>"#)).unwrap_err();
+        assert!(error.ends_with(": unknown attribute 'data-if' — rect takes no data attributes"), "{error}");
+    }
+
+    fn xml_layer(body: &str) -> String {
+        xml("", &format!("<layer>{body}</layer>"))
+    }
+
+    #[test]
+    fn a_layer_and_what_it_places_say_why_they_take_no_data_source() {
+        for (body, says) in [
+            (
+                xml("", r#"<layer data-value="title"/>"#),
+                "unknown attribute 'data-value' — expected data-if, data-if-not: a layer reads only whether it is drawn, \
+                 and a text-at or a barcode-at in it takes data-value",
+            ),
+            (
+                xml("", r#"<layer data-source="items"/>"#),
+                "unknown attribute 'data-source' — expected data-if, data-if-not: every copy would sit in the same place, \
+                 so a list belongs in the layout",
+            ),
+            (
+                xml_layer(r#"<text-at x="0pt" y="0pt" data-source="items">a</text-at>"#),
+                "unknown attribute 'data-source' — expected data-color, data-value, data-if, data-if-not: every copy would \
+                 sit in the same place, so a list belongs in the layout",
+            ),
+        ] {
+            let error = parse(&body).unwrap_err();
+            assert!(error.ends_with(says), "{error}");
+        }
+        let layer = r#"{"version":1,"type":"document","attrs":{},"nodes":[{"type":"section","attrs":{},"nodes":[
+            {"type":"layer","attrs":{"data-source":"items"},"nodes":[]}]}]}"#;
+        let error = parse_tree(layer).unwrap_err();
+        assert!(error.starts_with("layer: unknown attribute 'data-source' — expected data-if, data-if-not: every copy"), "{error}");
+    }
+
+    #[test]
+    fn a_data_attribute_of_a_tree_is_a_string() {
+        let error = parse_tree(&tree("{}", r#"{"type":"text","attrs":{"data-value":3},"nodes":["a"]}"#)).unwrap_err();
+        assert_eq!(error, "text: data-value must be a string, not 3");
+    }
+
+    /// The kind each element is read as when its data sets an attribute, where it is written: `None` for one written
+    /// anywhere. A code's bindings are a column's, and what a layer places is the text, image or barcode of the layout.
+    const BINDING_KINDS: &[(Option<&str>, &str, NodeKind)] = &[
+        (None, "column", NodeKind::Column),
+        (None, "row", NodeKind::Row),
+        (None, "list", NodeKind::List),
+        (None, "li", NodeKind::ListItem),
+        (None, "grid", NodeKind::Grid),
+        (None, "frame", NodeKind::Frame),
+        (None, "code", NodeKind::Column),
+        (None, "link", NodeKind::Link),
+        (None, "divider", NodeKind::Divider),
+        (None, "img", NodeKind::Img),
+        (None, "barcode", NodeKind::Barcode),
+        (None, "chart", NodeKind::Chart),
+        (Some("chart"), "series", NodeKind::ChartSeries),
+        (Some("chart"), "category", NodeKind::ChartCategory),
+        (Some("category"), "value", NodeKind::ChartValue),
+        (None, "shape", NodeKind::Shape),
+        (None, "text", NodeKind::Text),
+        (None, "td", NodeKind::TableCell),
+        (None, "thead", NodeKind::TableHead),
+        (None, "tr", NodeKind::TableRow),
+        (None, "table", NodeKind::Table),
+        (None, "field", NodeKind::Field),
+        (None, "text-at", NodeKind::Text),
+        (None, "img-at", NodeKind::Img),
+        (None, "barcode-at", NodeKind::Barcode),
+    ];
+
+    #[test]
+    fn the_schema_gives_each_element_the_bound_attributes_the_engine_sets_on_it() {
+        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../schema/lpdf.xsd")).expect("lpdf.xsd");
+        let schema = roxmltree::Document::parse(&text).expect("the schema is XML");
+        let is_element = |n: &roxmltree::Node| n.tag_name().name() == "element" && n.attribute("name").is_some();
+        let mut kinds_found = 0;
+        for declaration in schema.descendants().filter(is_element) {
+            let name = declaration.attribute("name").unwrap_or_default();
+            let parent = declaration.ancestors().skip(1).find(is_element).and_then(|p| p.attribute("name"));
+            let Some(attributes) = attributes_of(parent.unwrap_or(""), name) else { continue };
+            let takes = |bound: BoundAttr| attributes.iter().any(|(known, _)| *known == bound.data_attribute());
+            let kind = BINDING_KINDS.iter().find(|(within, element, _)| *element == name && *within == parent);
+            match kind {
+                Some((_, _, kind)) => {
+                    kinds_found += 1;
+                    for bound in BoundAttr::ALL {
+                        assert_eq!(takes(bound), bound.applies_to(kind), "{name} and {}", bound.data_attribute());
+                    }
+                }
+                None => {
+                    let taken: Vec<_> = BoundAttr::ALL.into_iter().filter(|b| takes(*b)).map(BoundAttr::data_attribute).collect();
+                    assert!(taken.is_empty(), "{name} takes {taken:?}: give it its kind in BINDING_KINDS");
+                }
+            }
+        }
+        assert_eq!(kinds_found, BINDING_KINDS.len(), "an element of BINDING_KINDS is not in the schema");
     }
 
     #[test]

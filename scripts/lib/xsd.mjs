@@ -80,6 +80,11 @@ export function loadSchema(path) {
             } else if (tag === 'attributeGroup' && child.attrs.ref && !seen.has(child.attrs.ref)) {
                 const group = groups.get(child.attrs.ref);
                 if (group) found.push(...attributesOf(group, new Set([...seen, child.attrs.ref])));
+            } else if (tag === 'simpleContent') {
+                // A text with attributes, such as a chart's value, declares them on the extension of its type.
+                for (const extension of child.children.filter((c) => local(c.name) === 'extension')) {
+                    found.push(...attributesOf(extension, seen));
+                }
             }
         }
         return found;

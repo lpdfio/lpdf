@@ -1150,6 +1150,9 @@ mod orientation_render_tests;
 mod page_size_render_tests;
 
 #[cfg(test)]
+mod data_value_render_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

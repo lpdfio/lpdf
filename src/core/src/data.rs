@@ -1420,7 +1420,7 @@ mod tests {
     #[test]
     fn a_data_attribute_on_an_element_without_that_attribute_is_refused_when_the_document_is_read() {
         let error = crate::parse::parse(&bound_xml(r#"<divider data-background="c"/>"#)).unwrap_err();
-        assert!(error.contains("'data-background' does not apply to this element"), "{error}");
+        assert!(error.ends_with("unknown attribute 'data-background' — expected data-source, data-if, data-if-not, data-color"), "{error}");
     }
 
     #[test]

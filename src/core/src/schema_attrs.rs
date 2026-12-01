@@ -5,7 +5,7 @@
 
 use crate::attr_types::{Bound, Constant, Kind, Member};
 
-/// The attributes of an element, in the order the schema lists them, without the data-* attributes.
+/// The attributes of an element, in the order the schema lists them, its data-* attributes included.
 pub(crate) type Attributes = &'static [(&'static str, Kind)];
 
 const RECT: Attributes = &[
@@ -81,21 +81,28 @@ const TEXT_AT: Attributes = &[
     ("font", Kind::Text),
     ("bold", Kind::Boolean),
     ("color", Kind::Text),
+    ("data-color", Kind::Text),
     ("align", Kind::Constants(&["TextAlign"])),
     ("line-height", Kind::NameOrDecimal { min: Bound::Exclusive(0.0), max: Bound::Open }),
     ("max-lines", Kind::Integer { min: Some(1), max: None }),
     ("ellipsis", Kind::Boolean),
     ("width", Kind::Text),
+    ("data-value", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
 const IMG_AT: Attributes = &[
     ("name", Kind::Text),
+    ("data-name", Kind::Text),
     ("x", Kind::Text),
     ("y", Kind::Text),
     ("anchor", Kind::Constants(&["Anchor"])),
     ("width", Kind::Text),
     ("height", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
@@ -110,10 +117,15 @@ const BARCODE_AT: Attributes = &[
     ("check", Kind::Boolean),
     ("color", Kind::Text),
     ("background", Kind::Text),
+    ("data-color", Kind::Text),
+    ("data-background", Kind::Text),
     ("x", Kind::Text),
     ("y", Kind::Text),
     ("anchor", Kind::Constants(&["Anchor"])),
     ("width", Kind::Text),
+    ("data-value", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
@@ -126,6 +138,8 @@ const LAYER: Attributes = &[
     ("font-size", Kind::Text),
     ("color", Kind::Text),
     ("alt", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
@@ -541,6 +555,7 @@ const MARKDOWN_STYLES_TD: Attributes = &[
 ];
 
 const MARKDOWN_MARKDOWN_CONTENT: Attributes = &[
+    ("data-value", Kind::Text),
 ];
 
 const DOCUMENT: Attributes = &[
@@ -592,6 +607,11 @@ const COLUMN: Attributes = &[
     ("paginate", Kind::Constants(&["Paginate"])),
     ("debug", Kind::Boolean),
     ("ocg", Kind::Constants(&["Ocg"])),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
+    ("data-color", Kind::Text),
+    ("data-background", Kind::Text),
     ("align", Kind::Constants(&["BoxAlign"])),
     ("justify", Kind::Constants(&["BoxJustify"])),
     ("width", Kind::Text),
@@ -613,6 +633,11 @@ const ROW: Attributes = &[
     ("paginate", Kind::Constants(&["Paginate"])),
     ("debug", Kind::Boolean),
     ("ocg", Kind::Constants(&["Ocg"])),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
+    ("data-color", Kind::Text),
+    ("data-background", Kind::Text),
     ("align", Kind::Constants(&["BoxAlign"])),
     ("justify", Kind::Constants(&["BoxJustify"])),
     ("width", Kind::Text),
@@ -633,6 +658,11 @@ const LIST: Attributes = &[
     ("paginate", Kind::Constants(&["Paginate"])),
     ("debug", Kind::Boolean),
     ("ocg", Kind::Constants(&["Ocg"])),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
+    ("data-color", Kind::Text),
+    ("data-background", Kind::Text),
     ("type", Kind::Constants(&["ListType"])),
     ("format", Kind::Constants(&["ListFormat"])),
     ("start", Kind::Integer { min: None, max: None }),
@@ -659,6 +689,11 @@ const LI: Attributes = &[
     ("paginate", Kind::Constants(&["Paginate"])),
     ("debug", Kind::Boolean),
     ("ocg", Kind::Constants(&["Ocg"])),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
+    ("data-color", Kind::Text),
+    ("data-background", Kind::Text),
     ("checked", Kind::Boolean),
 ];
 
@@ -677,6 +712,11 @@ const GRID: Attributes = &[
     ("paginate", Kind::Constants(&["Paginate"])),
     ("debug", Kind::Boolean),
     ("ocg", Kind::Constants(&["Ocg"])),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
+    ("data-color", Kind::Text),
+    ("data-background", Kind::Text),
     ("width", Kind::Text),
     ("col-width", Kind::Text),
     ("cols", Kind::Integer { min: Some(1), max: Some(12) }),
@@ -697,6 +737,11 @@ const FRAME: Attributes = &[
     ("paginate", Kind::Constants(&["Paginate"])),
     ("debug", Kind::Boolean),
     ("ocg", Kind::Constants(&["Ocg"])),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
+    ("data-color", Kind::Text),
+    ("data-background", Kind::Text),
     ("width", Kind::Text),
 ];
 
@@ -714,6 +759,12 @@ const CODE: Attributes = &[
     ("paginate", Kind::Constants(&["Paginate"])),
     ("debug", Kind::Boolean),
     ("ocg", Kind::Constants(&["Ocg"])),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
+    ("data-color", Kind::Text),
+    ("data-background", Kind::Text),
+    ("data-value", Kind::Text),
     ("width", Kind::Text),
     ("tab-size", Kind::Integer { min: Some(1), max: Some(16) }),
     ("line-height", Kind::NameOrDecimal { min: Bound::Exclusive(0.0), max: Bound::Open }),
@@ -727,6 +778,10 @@ const LINK: Attributes = &[
     ("width", Kind::Text),
     ("height", Kind::Text),
     ("debug", Kind::Boolean),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
+    ("data-href", Kind::Text),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
@@ -742,6 +797,10 @@ const DIVIDER: Attributes = &[
     ("color", Kind::Text),
     ("thickness", Kind::Text),
     ("width", Kind::Text),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
+    ("data-color", Kind::Text),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
@@ -766,6 +825,7 @@ const FN: Attributes = &[
 
 const IMG: Attributes = &[
     ("name", Kind::Text),
+    ("data-name", Kind::Text),
     ("alt", Kind::Text),
     ("height", Kind::Text),
     ("width", Kind::Text),
@@ -774,6 +834,9 @@ const IMG: Attributes = &[
     ("border", Kind::Text),
     ("radius", Kind::Text),
     ("paginate", Kind::Constants(&["Paginate"])),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
@@ -788,10 +851,16 @@ const BARCODE: Attributes = &[
     ("check", Kind::Boolean),
     ("color", Kind::Text),
     ("background", Kind::Text),
+    ("data-color", Kind::Text),
+    ("data-background", Kind::Text),
     ("width", Kind::Text),
     ("alt", Kind::Text),
     ("paginate", Kind::Constants(&["Paginate"])),
     ("debug", Kind::Boolean),
+    ("data-value", Kind::Text),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
@@ -820,19 +889,37 @@ const CHART: Attributes = &[
     ("font-size", Kind::Text),
     ("color", Kind::Text),
     ("alt", Kind::Text),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
+    ("data-hole-text", Kind::Text),
 ];
 
 const CHART_SERIES: Attributes = &[
     ("label", Kind::Text),
     ("color", Kind::Text),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
+    ("data-label", Kind::Text),
+    ("data-color", Kind::Text),
 ];
 
 const CHART_CATEGORY: Attributes = &[
     ("label", Kind::Text),
     ("color", Kind::Text),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
+    ("data-label", Kind::Text),
+    ("data-color", Kind::Text),
 ];
 
 const CATEGORY_VALUE: Attributes = &[
+    ("data-value", Kind::Text),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
 ];
 
 const SHAPE: Attributes = &[
@@ -847,6 +934,10 @@ const SHAPE: Attributes = &[
     ("stroke-dash", Kind::Text),
     ("opacity", Kind::Decimal { min: Bound::Inclusive(0.0), max: Bound::Inclusive(1.0) }),
     ("debug", Kind::Boolean),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
+    ("data-fill", Kind::Text),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
@@ -855,6 +946,7 @@ const TEXT: Attributes = &[
     ("font", Kind::Text),
     ("bold", Kind::Boolean),
     ("color", Kind::Text),
+    ("data-color", Kind::Text),
     ("align", Kind::Constants(&["TextAlign"])),
     ("line-height", Kind::NameOrDecimal { min: Bound::Exclusive(0.0), max: Bound::Open }),
     ("max-lines", Kind::Integer { min: Some(1), max: None }),
@@ -869,6 +961,10 @@ const TEXT: Attributes = &[
     ("capture-fallback", Kind::Text),
     ("paginate", Kind::Constants(&["Paginate"])),
     ("debug", Kind::Boolean),
+    ("data-value", Kind::Text),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
@@ -887,6 +983,11 @@ const TD: Attributes = &[
     ("paginate", Kind::Constants(&["Paginate"])),
     ("debug", Kind::Boolean),
     ("ocg", Kind::Constants(&["Ocg"])),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
+    ("data-color", Kind::Text),
+    ("data-background", Kind::Text),
     ("colspan", Kind::Integer { min: Some(1), max: None }),
     ("rowspan", Kind::Integer { min: Some(1), max: None }),
     ("align", Kind::Constants(&["Align"])),
@@ -895,12 +996,18 @@ const TD: Attributes = &[
 
 const THEAD: Attributes = &[
     ("background", Kind::Text),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
 const TR: Attributes = &[
     ("keep", Kind::Constants(&["RowKeep"])),
     ("background", Kind::Text),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
@@ -918,6 +1025,9 @@ const TABLE: Attributes = &[
     ("paginate", Kind::Constants(&["Paginate"])),
     ("debug", Kind::Boolean),
     ("bulk", Kind::Boolean),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
@@ -937,6 +1047,10 @@ const FIELD: Attributes = &[
     ("height", Kind::Text),
     ("background", Kind::Text),
     ("border", Kind::Text),
+    ("data-value", Kind::Text),
+    ("data-source", Kind::Text),
+    ("data-if", Kind::Text),
+    ("data-if-not", Kind::Text),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
