@@ -51,9 +51,9 @@
               <text width="fill">I agree to the terms</text>
             </row>
             <row gap="m" align="center">
-              <field type="radio" name="pay_card" background="#f5f7fa" border="0.75pt muted" group="pay" value="card" checked="true" width="14pt" height="14pt" />
+              <field type="radio" name="pay_card" group="pay" value="card" checked="true" width="14pt" height="14pt" />
               <text>Card</text>
-              <field type="radio" name="pay_transfer" background="#f5f7fa" border="0.75pt muted" group="pay" value="transfer" width="14pt" height="14pt" />
+              <field type="radio" name="pay_transfer" group="pay" value="transfer" width="14pt" height="14pt" />
               <text>Transfer</text>
             </row>
           </column>

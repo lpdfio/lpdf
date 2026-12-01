@@ -327,7 +327,7 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 
 | Supported | Since | Docs |
 |---|---|---|
-| Fillable AcroForm fields: text, checkbox, dropdown, radio button and button, with a default value, `required`, `readonly`, `max-len` and a button's submit URL | 0.24.0 | [Field](https://lpdf.io/docs/doc/layout/field/) |
+| Fillable AcroForm fields: text, checkbox, dropdown, radio button and button, with a default value, `required`, `readonly`, `max-len`, a `background` and a `border` (not on a radio button) and a button's submit URL | 0.24.0 | [Field](https://lpdf.io/docs/doc/layout/field/) |
 | Fields in the font around them (`font` on the document or a box), so a PDF/A file carries a form in an embedded font | 0.39.0 | [Field, font](https://lpdf.io/docs/doc/layout/field/#font) |
 | The value of a text field and a dropdown drawn in the field, so a viewer that draws what a file stores shows it before the field has focus | 0.39.0 | [Field, value](https://lpdf.io/docs/doc/layout/field/#value) |
 
@@ -335,6 +335,14 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 - The value of a text field and a dropdown is drawn in the field's appearance, in the field's font, black, from the left edge inside the border, so a viewer that shows the stored appearance as it is, such as Chrome's PDF viewer, shows the value before the field has focus. Its size fits the field's height, 55% of it and never under 6pt, as a push button's caption does; the field's `/DA` still leaves the size to a viewer that draws the field itself. A value longer than the field is cut off at its border.
 - PDF/UA and PDF/X refuse a form field: `the form field 'name' can't be in a PDF/X file`. PDF/A carries one in an embedded font, and refuses a push button (see [PDF/A](#pdfa)).
 - A field in print-only content is refused.
+- A radio button belongs to a `group`, which is the field the form holds,
+  and one with no group is refused (`the radio button 'name' has no group`),
+  as is one with no `value`, which names the state it turns on and is what
+  the form sends when it is chosen. `required` and `readonly` on any button
+  of a group make the whole group required or read-only. A radio button is
+  drawn as a circle, and `background` and `border` on one are refused.
+- `label` is a push button's caption. The other kinds draw no label, and
+  refuse one (`label is for a button, and the field 'name' is a checkbox`).
 
 ## Graphics
 

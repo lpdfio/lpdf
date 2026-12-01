@@ -4371,14 +4371,9 @@ fn write_fields(
             FieldKind::Button => {
                 let ap_id = fa.ap_ids[0];
                 let mut ap_content = Content::new();
-                // Button: filled rectangle with label.
-                let bg = field.background.as_deref().unwrap_or("#1763cf");
-                ap_content.save_state();
-                set_fill_color(&mut ap_content, bg);
-                set_overprint(&mut ap_content, Some(bg), None);
-                ap_content.rect(0.0, 0.0, w, h);
-                ap_content.fill_nonzero();
-                ap_content.restore_state();
+                // Button: filled rectangle, in blue unless the field gives a background, with its border and label.
+                let bg = Some(field.background.clone().unwrap_or_else(|| "#1763cf".to_string()));
+                write_field_background_border(&mut ap_content, &bg, &field.border, w, h);
                 let font_name = field_font_name(&field.font, fonts);
                 if !field.label.is_empty() {
                     let font = fonts.get(&field.font).expect("a document with fields has the font of each");
@@ -4610,21 +4605,28 @@ fn write_fields(
 
     // Write radio parent field dicts (one per group).
     for (group_name, parent_id) in radio_parent_alloc {
+        let in_group = |f: &RenderField| f.kind == FieldKind::Radio && f.group.as_deref() == Some(group_name.as_str());
         // Collect child widget IDs for this group.
         let child_ids: Vec<Ref> = fields.iter().zip(field_alloc.iter())
-            .filter(|((_, f), _)| f.kind == FieldKind::Radio && f.group.as_deref() == Some(group_name.as_str()))
+            .filter(|((_, f), _)| in_group(f))
             .map(|(_, fa)| fa.widget_id)
             .collect();
 
         // Determine the selected value: whichever radio child has checked=true.
         let selected_val: String = fields.iter()
-            .find(|(_, f)| f.kind == FieldKind::Radio && f.group.as_deref() == Some(group_name.as_str()) && f.checked)
+            .find(|(_, f)| in_group(f) && f.checked)
             .map(|(_, f)| f.value.clone())
             .unwrap_or_default();
 
+        // The group is the field, so it carries the flags: `required` or `readonly` on any of its buttons sets them,
+        // as HTML's `required` on one button of a group makes the group required.
+        let mut flags = FieldFlags::RADIO;
+        if fields.iter().any(|(_, f)| in_group(f) && f.required) { flags |= FieldFlags::REQUIRED; }
+        if fields.iter().any(|(_, f)| in_group(f) && f.readonly) { flags |= FieldFlags::READ_ONLY; }
+
         let mut fw = pdf.form_field(*parent_id);
         fw.field_type(FieldType::Button);
-        fw.field_flags(FieldFlags::RADIO);
+        fw.field_flags(flags);
         fw.partial_name(TextStr(group_name.as_str()));
         if !selected_val.is_empty() {
             fw.radio_value(Name(selected_val.as_bytes()));
@@ -5997,6 +5999,66 @@ mod tests {
         for (dict, content) in appearances(&pdf, 20.0, 20.0) {
             assert!(!content.contains(" Tf") && !dict.contains("/Font"), "{dict} {content}");
         }
+    }
+
+    /// The `/Ff` of the field named `name` in `pdf`, read back with lopdf.
+    fn field_flags(pdf: &[u8], name: &str) -> i64 {
+        let doc = lopdf::Document::load_mem(pdf).expect("the PDF loads");
+        doc.objects.values()
+            .filter_map(|object| object.as_dict().ok())
+            .find(|dict| dict.get(b"T").ok().and_then(|t| t.as_str().ok()) == Some(name.as_bytes()))
+            .unwrap_or_else(|| panic!("no field named {name}"))
+            .get(b"Ff").and_then(|flags| flags.as_i64()).unwrap_or(0)
+    }
+
+    #[test]
+    fn a_radio_group_is_required_and_read_only_when_any_of_its_buttons_is() {
+        let group = |first: &str, second: &str| format!(
+            r#"<field type="radio" name="a" group="plan" value="a" {first} width="20pt"/>
+               <field type="radio" name="b" group="plan" value="b" {second} width="20pt"/>"#
+        );
+        let (radio, read_only, required) =
+            (FieldFlags::RADIO.bits() as i64, FieldFlags::READ_ONLY.bits() as i64, FieldFlags::REQUIRED.bits() as i64);
+        assert_eq!(field_flags(&render_as(&group("", ""), true), "plan"), radio);
+        assert_eq!(field_flags(&render_as(&group("", r#"required="true""#), true), "plan"), radio | required);
+        assert_eq!(field_flags(&render_as(&group(r#"readonly="true""#, ""), true), "plan"), radio | read_only);
+        assert_eq!(
+            field_flags(&render_as(&group(r#"required="true""#, r#"readonly="true""#), true), "plan"),
+            radio | required | read_only,
+        );
+    }
+
+    #[test]
+    fn a_push_button_draws_its_border_around_its_background() {
+        let plain = render_as(r#"<field type="button" name="b" label="Send" width="80pt" height="24pt"/>"#, true);
+        let (_, without) = &appearances(&plain, 80.0, 24.0)[0];
+        assert!(without.contains("re\nf\n") && !without.contains(" w\n"), "a fill and no stroke: {without}");
+
+        let bordered = render_as(r#"<field type="button" name="b" label="Send" border="2pt #ff0000" width="80pt" height="24pt"/>"#, true);
+        let (_, with) = &appearances(&bordered, 80.0, 24.0)[0];
+        assert!(with.contains("1 0 0 RG\n2 w\n") && with.contains("re\nB\n"), "filled and stroked in red: {with}");
+    }
+
+    #[test]
+    fn every_annotation_a_page_lists_is_in_the_file() {
+        let pdf = render_as(r#"<field type="text" name="t" width="80pt"/>
+            <field type="dropdown" name="d" options="S,M" width="80pt"/>
+            <field type="checkbox" name="c" width="20pt"/>
+            <field type="radio" name="r1" group="g" value="a" width="20pt"/>
+            <field type="radio" name="r2" group="g" value="b" width="20pt"/>
+            <field type="button" name="b" label="Send" action-url="https://example.com/send" width="80pt"/>"#, true);
+        let doc = lopdf::Document::load_mem(&pdf).expect("the PDF loads");
+        let mut listed = 0;
+        for page_id in doc.get_pages().into_values() {
+            let page = doc.get_dictionary(page_id).expect("a page");
+            let Ok(annots) = page.get(b"Annots").and_then(|a| a.as_array()) else { continue };
+            for annot in annots {
+                let id = annot.as_reference().expect("a reference");
+                assert!(doc.get_object(id).is_ok(), "the page lists object {id:?}, which the file doesn't have");
+                listed += 1;
+            }
+        }
+        assert!(listed >= 6, "each widget is listed: {listed}");
     }
 
     #[test]

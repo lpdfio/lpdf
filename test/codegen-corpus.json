@@ -930,7 +930,7 @@
     {"id":"field@type=text","xml":"<lpdf version=\"1\"><document><section><layout><field type=\"text\" name=\"f1\"/><text>After</text></layout></section></document></lpdf>"},
     {"id":"field@type=checkbox","xml":"<lpdf version=\"1\"><document><section><layout><field type=\"checkbox\" name=\"f1\"/><text>After</text></layout></section></document></lpdf>"},
     {"id":"field@type=dropdown","xml":"<lpdf version=\"1\"><document><section><layout><field type=\"dropdown\" name=\"f1\"/><text>After</text></layout></section></document></lpdf>"},
-    {"id":"field@type=radio","xml":"<lpdf version=\"1\"><document><section><layout><field type=\"radio\" name=\"f1\"/><text>After</text></layout></section></document></lpdf>"},
+    {"id":"field@type=radio","xml":"<lpdf version=\"1\"><document><section><layout><field type=\"radio\" name=\"f1\" group=\"g\" value=\"a\"/><text>After</text></layout></section></document></lpdf>"},
     {"id":"field@type=button","xml":"<lpdf version=\"1\"><document><section><layout><field type=\"button\" name=\"f1\"/><text>After</text></layout></section></document></lpdf>"},
     {"id":"field@name=n2","xml":"<lpdf version=\"1\"><document><section><layout><field type=\"text\" name=\"n2\"/><text>After</text></layout></section></document></lpdf>"},
     {"id":"field@value=v2","xml":"<lpdf version=\"1\"><document><section><layout><field type=\"text\" name=\"f1\" value=\"v2\"/><text>After</text></layout></section></document></lpdf>"},
