@@ -344,6 +344,10 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
   drawn as a circle, and `background` and `border` on one are refused.
 - `label` is a push button's caption. The other kinds draw no label, and
   refuse one (`label is for a button, and the field 'name' is a checkbox`).
+- A checkbox's or a radio button's `value` names the state it turns on.
+  `Off` is refused on both (`the checkbox 'name' has the value Off`): a PDF
+  keeps that name for a box that isn't checked and a group with no button
+  chosen.
 
 ## Graphics
 
