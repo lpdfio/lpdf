@@ -46,7 +46,7 @@ A document asks for a standard, for encryption and for linearization in its `<ou
 | Print-only and screen-only content, as optional content groups | `ocg="print"`, `ocg="screen"` on an element | 0.32.0 | [Print and screen content](https://lpdf.io/docs/print-and-screen/) |
 | Bleed, with a TrimBox and a BleedBox on every page | `bleed` on `<document>` or `<section>` | 0.32.0 | [PDF/X, bleed](https://lpdf.io/docs/pdfx/#bleed) |
 | Metadata: title, author, subject, keywords and creator | `<meta>` | 0.24.0 | [All elements](https://lpdf.io/docs/xml/elements/#meta) |
-| The document's language | `lang` on `<meta>` | 0.32.0 | [PDF/UA](https://lpdf.io/docs/pdfua/#the-attributes) |
+| The document's language, which a tagged file carries: PDF/UA, and PDF/A at level a since 0.33.0 | `lang` on `<meta>` | 0.32.0 | [PDF/UA](https://lpdf.io/docs/pdfua/#the-attributes) |
 | The creation date, as an ISO 8601 date, or date and time | `createdOn` in the render options | 0.31.0 | [PDF/A, the date](https://lpdf.io/docs/pdfa/#the-date) |
 | Bookmarks, the outline a viewer shows, in 6 levels | `<bookmark>` | 0.25.0 | [Bookmark](https://lpdf.io/docs/doc/layout/bookmark/) |
 | Page labels, so a viewer's page box shows the printed numbers | `page-start`, `page-format`, `page-prefix` on `<section>` | 0.32.0 | [Section, page numbers](https://lpdf.io/docs/doc/section/#page-numbers) |
@@ -200,7 +200,13 @@ format from the file's bytes. An image is never stretched. Docs:
 - **Drawn:** `path`, `line`, `polyline`, `polygon`, `rect`, `circle` and `ellipse`, a `marker` at each vertex of its path, `svg`, `g`, `defs`, `use` of an element of the same file, `clipPath`, and `transform` on any element.
 - **Painting:** `fill`, `stroke`, `stroke-width`, `stroke-linecap`, `stroke-linejoin`, `stroke-miterlimit`, `stroke-dasharray`, `stroke-dashoffset`, `fill-rule`, `opacity`, `fill-opacity` and `stroke-opacity`, as attributes, in a `style` attribute or in a `<style>` block.
 - **Colors:** `#rgb`, `#rrggbb`, `rgb()`, a color name, `none`, and `currentColor`, which is the color of the text where the image sits.
-- **Refused,** with an error that names the tag: `text`, an `image` inside the SVG, `foreignObject`, a gradient, `mask`, `filter`, `pattern`, `mix-blend-mode`, a `clipPath` whose shapes have different `clip-rule` values or overlap, a `clip-path` on a shape of a `clipPath`, and any reference to another file or a URL.
+- **Refused,** with an error that names the tag: `text`, an `image` inside
+  the SVG, `foreignObject`, a gradient, `mask`, `filter`, `pattern`,
+  `mix-blend-mode`, a `clipPath` whose shapes have different `clip-rule`
+  values or bounding boxes that overlap, a `clip-path` on a shape of a
+  `clipPath`, and any reference to another file or a URL. A gradient, a
+  mask, a filter or a pattern is refused where something uses it: one the
+  SVG defines and never uses is no reason to refuse it.
 - **Limits,** each refused with an error that names it: 100,000 elements
   once `use`, marker and clip path references are followed, 1,000,000 path
   commands, 100 levels of nesting, 400,000 XML nodes, entities that expand
@@ -356,7 +362,7 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 | Series, categories and values written in the document or repeated from the data, with labels and colors from the data | `data-source` on `<series>`, `<category>` and `<value>`, `data-label`, `data-color` | 0.39.0 | [Chart, from the data](https://lpdf.io/docs/doc/layout/chart/#from-the-data) |
 | A value axis in round steps, written in full, with gridlines, and a zero line under negative values: from zero for bars and areas, and for a line from a round step under its lowest value to one over its highest | `min` and `max`, which widen it | 0.39.0 | [Chart, the axis and the labels](https://lpdf.io/docs/doc/layout/chart/#the-axis-and-the-labels) |
 | Numbers with any thousands mark and decimal mark, a prefix and a suffix, and the value of each bar written at its end, or of each point over it, or under it at a low point | `thousands-mark`, `decimal-mark`, `prefix`, `suffix`, `decimals`, `value-labels` | 0.39.0 | [Chart, numbers](https://lpdf.io/docs/doc/layout/chart/#numbers) |
-| A legend at the bottom, the top or the right, colors from a fixed palette of eight or set on a series or a category, and the room between the bars and the categories | `legend`, `color`, `gap`, `bar-gap`, `category-gap` | 0.39.0 | [Chart, colors and spacing](https://lpdf.io/docs/doc/layout/chart/#colors-and-spacing) |
+| A legend at the bottom, the top or the right, colors from a fixed palette of eight or set on a series, or on a category of a pie, a donut or a bar chart of one series, and the room between the bars and the categories | `legend`, `color`, `gap`, `bar-gap`, `category-gap` | 0.39.0 | [Chart, colors and spacing](https://lpdf.io/docs/doc/layout/chart/#colors-and-spacing) |
 | `LChart` in the five SDKs, whose `value` takes a number | `L.chart`, `LChart.series`, `LChart.category`, `LChart.value` | 0.39.0 | [Chart](https://lpdf.io/docs/doc/layout/chart/) |
 
 - `type` takes `bar`, `line`, `area`, `pie`, `donut` and `sparkline`.
@@ -439,7 +445,8 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 - A file's bytes come from its `src`, which the SDK reads, in Java and C#
   through the engine's `srcFallback`, or from `loadFile` on the engine.
   JavaScript [in a browser](#javascript-in-a-browser) reads no `src`. A
-  file with no bytes is refused.
+  file that was loaded neither way is refused; a loaded file of no bytes is
+  embedded.
 - A file has no size limit of its own: its bytes count toward the render's
   [memory cap](#render-limits), and what they cost of it differs by SDK:
   see [Attachments, size and
