@@ -36,7 +36,7 @@ use std::rc::Rc;
 
 use pdf_writer::{Content, Filter, Name, Pdf, Rect, Ref, Str, TextStr};
 use pdf_writer::writers::{ExtGraphicsState, Resources};
-use pdf_writer::types::{ActionType, AnnotationFlags, AnnotationType, CheckBoxState, CidFontType, FieldFlags, FieldType, FontFlags, FunctionShadingType, HighlightEffect, LineCapStyle, LineJoinStyle, OutputIntentSubtype, OverprintMode, PageMode, Predictor, TabOrder, TableHeaderScope, TextRenderingMode, TrappingStatus};
+use pdf_writer::types::{ActionType, AnnotationFlags, AnnotationType, CidFontType, FieldFlags, FieldType, FontFlags, FormActionFlags, FunctionShadingType, HighlightEffect, LineCapStyle, LineJoinStyle, OutputIntentSubtype, OverprintMode, PageMode, Predictor, TabOrder, TableHeaderScope, TextRenderingMode, TrappingStatus};
 use md5::{Digest, Md5};
 use ttf_parser::{Face, Permissions};
 use miniz_oxide::deflate::compress_to_vec_zlib;
@@ -3727,8 +3727,8 @@ fn allocate_ids(
     //   - widget_id (merged field+annotation, or radio child widget)
     //   - appearance XObject refs:
     //       Text/Dropdown/Button: 1 (normal AP stream)
-    //       Checkbox: 2 (/Yes + /Off)
-    //       Radio:    2 (/On  + /Off)
+    //       Checkbox: 2 (on state named after its value, /Yes without one, + /Off)
+    //       Radio:    2 (on state named after its value + /Off)
     let mut field_alloc: Vec<FieldAllocIds> = Vec::new();
     // Radio parent dicts: deduplicated by group name.
     let mut radio_parent_alloc: Vec<(String, Ref)> = Vec::new();
@@ -4404,7 +4404,7 @@ fn write_fields(
                 }
             }
             FieldKind::Checkbox => {
-                // /Yes appearance: border + checkmark.
+                // On appearance: border + checkmark.
                 {
                     let ap_id = fa.ap_ids[0];
                     let mut ap_content = Content::new();
@@ -4525,11 +4525,10 @@ fn write_fields(
                   .stream(fa.ap_ids[0]);
             }
             FieldKind::Checkbox => {
-                let checked_state = if field.checked {
-                    CheckBoxState::Yes
-                } else {
-                    CheckBoxState::Off
-                };
+                // The on state is named after the field's value, which is what a submitted form sends for a checked
+                // box, as an HTML form sends a checkbox's value; Yes without one.
+                let on_name: &[u8] = if field.value.trim().is_empty() { b"Yes" } else { field.value.as_bytes() };
+                let state_name: &[u8] = if field.checked { on_name } else { b"Off" };
                 let mut fw = pdf.form_field(fa.widget_id);
                 fw.field_type(FieldType::Button);
                 let mut flags = FieldFlags::empty();
@@ -4537,18 +4536,18 @@ fn write_fields(
                 if field.required { flags |= FieldFlags::REQUIRED; }
                 fw.field_flags(flags);
                 if !field.name.is_empty() { fw.partial_name(TextStr(&field.name)); }
-                fw.checkbox_value(checked_state);
+                fw.pair(Name(b"V"), Name(state_name));
                 let mut aw = fw.into_annotation();
                 aw.rect(rect)
                   .page(page_id)
                   .highlight(HighlightEffect::None)
                   .border(0.0, 0.0, 0.0, None);
                 if pdfa { aw.flags(AnnotationFlags::PRINT); }
-                aw.appearance_state(Name(if field.checked { b"Yes" } else { b"Off" }));
+                aw.appearance_state(Name(state_name));
                 {
                     let mut ap = aw.appearance();
                     ap.normal().streams().pairs([
-                        (Name(b"Yes"), fa.ap_ids[0]),
+                        (Name(on_name), fa.ap_ids[0]),
                         (Name(b"Off"), fa.ap_ids[1]),
                     ]);
                 }
@@ -4592,12 +4591,13 @@ fn write_fields(
                 aw.appearance()
                   .normal()
                   .stream(fa.ap_ids[0]);
-                // Submit action: if action_url is set, add a submit-form action.
+                // A submit-form action names its target as a URL file specification under /F (ISO 32000-1,
+                // 12.7.5.2), and asks for the fields as a web form, which any server reads as a form post: without
+                // the flag a viewer sends FDF.
                 if let Some(url) = &field.action_url {
-                    let url_bytes = url.as_bytes().to_vec();
-                    aw.action()
-                      .action_type(ActionType::SubmitForm)
-                      .uri(Str(&url_bytes));
+                    let mut action = aw.action();
+                    action.action_type(ActionType::SubmitForm).form_flags(FormActionFlags::EXPORT_FORMAT);
+                    action.file_spec().file_system(Name(b"URL")).path(Str(url.as_bytes()));
                 }
             }
         }
@@ -6037,6 +6037,48 @@ mod tests {
         let bordered = render_as(r#"<field type="button" name="b" label="Send" border="2pt #ff0000" width="80pt" height="24pt"/>"#, true);
         let (_, with) = &appearances(&bordered, 80.0, 24.0)[0];
         assert!(with.contains("1 0 0 RG\n2 w\n") && with.contains("re\nB\n"), "filled and stroked in red: {with}");
+    }
+
+    #[test]
+    fn a_button_submits_the_form_as_a_web_form_to_its_url() {
+        let url = "https://example.com/forms/send?id=7";
+        let pdf = render_as(&format!(r#"<field type="button" name="send" label="Send" action-url="{url}" width="80pt"/>"#), true);
+        let doc = lopdf::Document::load_mem(&pdf).expect("the PDF loads");
+        let action = doc.objects.values()
+            .filter_map(|object| object.as_dict().ok())
+            .find_map(|dict| dict.get(b"A").ok().and_then(|a| a.as_dict().ok()))
+            .expect("the button has an action");
+        assert_eq!(action.get(b"S").and_then(|s| s.as_name()).ok(), Some(&b"SubmitForm"[..]));
+        let target = action.get(b"F").and_then(|f| f.as_dict()).expect("/F is a file specification");
+        assert_eq!(target.get(b"FS").and_then(|fs| fs.as_name()).ok(), Some(&b"URL"[..]));
+        assert_eq!(target.get(b"F").and_then(|f| f.as_str()).ok(), Some(url.as_bytes()));
+        assert_eq!(action.get(b"Flags").and_then(|f| f.as_i64()).ok(), Some(FormActionFlags::EXPORT_FORMAT.bits() as i64));
+        assert!(action.get(b"URI").is_err(), "no /URI, the key of a link's action: {action:?}");
+    }
+
+    /// The `/V`, the `/AS` and the names of the `/AP /N` states of the checkbox named `name` in `pdf`.
+    fn checkbox_states(pdf: &[u8], name: &str) -> (Vec<u8>, Vec<u8>, Vec<Vec<u8>>) {
+        let doc = lopdf::Document::load_mem(pdf).expect("the PDF loads");
+        let field = doc.objects.values()
+            .filter_map(|object| object.as_dict().ok())
+            .find(|dict| dict.get(b"T").ok().and_then(|t| t.as_str().ok()) == Some(name.as_bytes()))
+            .unwrap_or_else(|| panic!("no field named {name}"));
+        let name_of = |key: &[u8]| field.get(key).and_then(|v| v.as_name()).expect("a name").to_vec();
+        let normal = field.get(b"AP").and_then(|ap| ap.as_dict()).and_then(|ap| ap.get(b"N")).and_then(|n| n.as_dict())
+            .expect("a normal appearance");
+        (name_of(b"V"), name_of(b"AS"), normal.iter().map(|(key, _)| key.clone()).collect())
+    }
+
+    #[test]
+    fn a_checked_checkbox_is_on_in_the_state_its_value_names() {
+        let render = |attributes: &str| render_as(&format!(r#"<field type="checkbox" name="agree" {attributes} width="14pt"/>"#), true);
+        let (value, shown, states) = checkbox_states(&render(r#"value="yes" checked="true""#), "agree");
+        assert_eq!((value.as_slice(), shown.as_slice()), (&b"yes"[..], &b"yes"[..]), "a submitted form sends agree=yes");
+        assert_eq!(states, vec![b"yes".to_vec(), b"Off".to_vec()]);
+        let (value, shown, states) = checkbox_states(&render(r#"value="yes""#), "agree");
+        assert_eq!((value.as_slice(), shown.as_slice(), states[0].as_slice()), (&b"Off"[..], &b"Off"[..], &b"yes"[..]));
+        let (value, _, states) = checkbox_states(&render(r#"checked="true""#), "agree");
+        assert_eq!((value.as_slice(), states[0].as_slice()), (&b"Yes"[..], &b"Yes"[..]), "Yes without a value");
     }
 
     #[test]

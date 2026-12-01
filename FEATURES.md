@@ -327,7 +327,8 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 
 | Supported | Since | Docs |
 |---|---|---|
-| Fillable AcroForm fields: text, checkbox, dropdown, radio button and button, with a default value, `required`, `readonly`, `max-len`, a `background` and a `border` (not on a radio button) and a button's submit URL | 0.24.0 | [Field](https://lpdf.io/docs/doc/layout/field/) |
+| Fillable AcroForm fields: text, checkbox, dropdown, radio button and push button, with a text field's or a dropdown's default value, `required`, `readonly`, `max-len`, and a `background` and a `border` (not on a radio button) | 0.24.0 | [Field](https://lpdf.io/docs/doc/layout/field/) |
+| A push button that posts the form's fields to its `action-url` as a web form, as an HTML form does, a checked checkbox sending its `value` | 0.39.0 | [Field, submit](https://lpdf.io/docs/doc/layout/field/#submit) |
 | Fields in the font around them (`font` on the document or a box), so a PDF/A file carries a form in an embedded font | 0.39.0 | [Field, font](https://lpdf.io/docs/doc/layout/field/#font) |
 | The value of a text field and a dropdown drawn in the field, so a viewer that draws what a file stores shows it before the field has focus | 0.39.0 | [Field, value](https://lpdf.io/docs/doc/layout/field/#value) |
 
@@ -343,6 +344,10 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
   drawn as a circle, and `background` and `border` on one are refused.
 - `label` is a push button's caption. The other kinds draw no label, and
   refuse one (`label is for a button, and the field 'name' is a checkbox`).
+- A checkbox's or a radio button's `value` names the state it turns on.
+  `Off` is refused on both (`the checkbox 'name' has the value Off`): a PDF
+  keeps that name for a box that isn't checked and a group with no button
+  chosen.
 
 ## Graphics
 
