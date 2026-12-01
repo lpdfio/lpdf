@@ -8,6 +8,11 @@ engine of v0.39.0.
 - **Refused** means the render stops with an error that says what to change. Lpdf repairs nothing in a document by itself.
 - What this file doesn't list is not supported.
 - The same document gives the same PDF in every SDK: JavaScript, Python, Java, C# and PHP. Options and methods, such as `createdOn` and `loadImage`, are named here as JavaScript names them, and each SDK has them in its own case.
+- JavaScript, Python, Java and C# need their runtime and nothing else:
+  Node.js 20, Python 3.11, Java 17 and .NET 8, or later. PHP 8.2 or later
+  needs `ext-dom` too, and either `ext-ffi` on Linux with glibc 2.17 or
+  newer (x86_64, arm64) or the `wasmtime` program on the `PATH`: see
+  [Installation](https://lpdf.io/docs/install/).
 
 **Areas:** [PDF standards and output](#pdf-standards-and-output) ·
 [What combines with what](#what-combines-with-what) · [Images](#images) ·
@@ -195,7 +200,11 @@ format from the file's bytes. An image is never stretched. Docs:
 - **Painting:** `fill`, `stroke`, `stroke-width`, `stroke-linecap`, `stroke-linejoin`, `stroke-miterlimit`, `stroke-dasharray`, `stroke-dashoffset`, `fill-rule`, `opacity`, `fill-opacity` and `stroke-opacity`, as attributes, in a `style` attribute or in a `<style>` block.
 - **Colors:** `#rgb`, `#rrggbb`, `rgb()`, a color name, `none`, and `currentColor`, which is the color of the text where the image sits.
 - **Refused,** with an error that names the tag: `text`, an `image` inside the SVG, `foreignObject`, a gradient, `mask`, `filter`, `pattern`, `mix-blend-mode`, a `clipPath` whose shapes have different `clip-rule` values or overlap, a `clip-path` on a shape of a `clipPath`, and any reference to another file or a URL.
-- **Limits,** each refused with an error that names it: 100,000 elements once `use`, marker and clip path references are followed, 1,000,000 path commands, 100 levels of nesting, 400,000 XML nodes, and entities that expand to 1,000,000 bytes.
+- **Limits,** each refused with an error that names it: 100,000 elements
+  once `use`, marker and clip path references are followed, 1,000,000 path
+  commands, 100 levels of nesting, 400,000 XML nodes, entities that expand
+  to 1,000,000 bytes, and entities that name one another more than 10 levels
+  deep.
 - Animation and scripts are left out of the picture.
 - Docs: [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg).
 
@@ -287,8 +296,9 @@ Which form of color is for what, and the press profile, bleed and print-only con
   `rx` and `ry` of an `ellipse`, the ends of a `line`, `stroke-width` and
   the layer's `clip`; `bleed`; the `top` and `height` of an inset; the
   offsets of a `shadow`; the `r` and `stroke-width` of a `<shape>`; the
-  `stroke-width` of a chart; and the `step` of a ruling. A length in another
-  unit, such as `cm`, `px` or `em`, is refused everywhere.
+  `stroke-width` of a chart; and the `step` of a ruling. A bare `0` needs no
+  unit wherever a length goes. A length in another unit, such as `cm`, `px`
+  or `em`, is refused everywhere.
 - A document nests 100 levels at most, `<lpdf>` included. A deeper one is refused: `is nested 101 levels deep, past the limit of 100`. Lists nest 47 deep. See [XML schema, document structure](https://lpdf.io/docs/xml/schema/#document-structure).
 - A container narrower than 2.5 mm, or with a `height` set lower, holds no other containers.
 - Every attribute is checked against the schema. Refused: a value that is not of its type, and an attribute the element doesn't have.
@@ -535,8 +545,9 @@ A document built in code can name the words an attribute takes as constants. Doc
 - It reads no `src`: a font, an image, a file, a press profile and a
   Markdown's styles come from the `load` methods.
 - It has none of the builders (`L`, `LChart`, `LMarkdown`), no
-  `LCrossIndustryInvoice` and no `toXml`: its `render` takes the XML of a
-  document, or a `PdfDocument` tree made elsewhere.
+  `CanvasTransform`, no `LCrossIndustryInvoice` and no `toXml`: its
+  `render` takes the XML of a document, or a `PdfDocument` tree made
+  elsewhere.
 
 ## Render limits
 
@@ -549,7 +560,8 @@ from 1 to 10, and how much a barcode holds are given in their areas.
 | Time: a render that runs longer stops with `The render timed out after 5 seconds.` | 5 seconds | `timeout` on the engine's options, in seconds, `0` for none | 0.33.0 | [Installation, time limit](https://lpdf.io/docs/install/#time-limit) |
 | Memory: a render that allocates more stops with `the render needs more memory than its cap of 1024 MB` | 1024 MB | `maxMemoryMb` on the engine's options, from 1 to 4096 | 0.33.0 | [Installation, memory limit](https://lpdf.io/docs/install/#memory-limit) |
 | Nesting: 100 levels, `<lpdf>` included, so lists nest 47 deep | 100 | Fixed | 0.33.0 | [XML schema, document structure](https://lpdf.io/docs/xml/schema/#document-structure) |
-| The JSON of a document built in code: its objects and arrays nest 256 levels at most | 256 | Fixed | 0.33.0 | [XML schema, document structure](https://lpdf.io/docs/xml/schema/#document-structure) |
+| The JSON of a document built in code: `the document tree's JSON nests its objects and arrays more than 256 levels deep` | 256 | Fixed | 0.33.0 | [XML schema, document structure](https://lpdf.io/docs/xml/schema/#document-structure) |
+| The JSON of the data: its objects and arrays nest 126 levels at most, and 127 in JavaScript | 126 | Fixed | 0.24.0 | [Data binding](https://lpdf.io/docs/data/binding/) |
 | Quotes and list items a Markdown nests in one another, and fewer of each in a mix | 31 quotes or 47 list items | Fixed | 0.33.0 | [Markdown, how deep it nests](https://lpdf.io/docs/doc/markdown/#how-deep-it-nests) |
 | Emphasis, strong text, strikethrough and links a Markdown nests in one another | 100 | Fixed | 0.33.0 | [Markdown, how deep it nests](https://lpdf.io/docs/doc/markdown/#how-deep-it-nests) |
 | The elements of an SVG image, once its `use`, marker and clip path references are followed | 100,000 | Fixed | 0.35.0 | [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg) |
@@ -557,6 +569,7 @@ from 1 to 10, and how much a barcode holds are given in their areas.
 | The nesting of an SVG image, `use` included | 100 | Fixed | 0.35.0 | [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg) |
 | The XML nodes of an SVG image, text between the tags counted | 400,000 | Fixed | 0.35.0 | [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg) |
 | What the entities of an SVG image expand to | 1,000,000 bytes | Fixed | 0.35.0 | [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg) |
+| How deep the entities of an SVG image name one another | 10 levels | Fixed | 0.35.0 | [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg) |
 | Page size: 3pt at least in each size, and 14,400pt (200in) at most for a page that grows | 3pt to 14,400pt | Fixed | 0.36.0 | [Section, a page that grows](https://lpdf.io/docs/doc/section/#a-page-that-grows) |
 | The XML of an invoice and of an invoice map: 2,000,000 nodes at most, with no DTD | 2,000,000 | Fixed | 0.36.0 | [Factur-X / ZUGFeRD, what it checks](https://lpdf.io/docs/factur-x-zugferd/#what-it-checks) |
 | The categories of a chart, after the data is bound: `a chart holds 10,000 categories at most; the data of 'fixtures' gives 50,000` | 10,000 | Fixed | 0.39.0 | [Chart, limits](https://lpdf.io/docs/doc/layout/chart/#limits) |

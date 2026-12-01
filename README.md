@@ -78,8 +78,8 @@ dotnet add package Lpdfio.Lpdf
 ### PHP
 
 [github.com/lpdfio/lpdf-php](https://github.com/lpdfio/lpdf-php)  -  Composer package [`lpdfio/lpdf`](https://packagist.org/packages/lpdfio/lpdf)  -
-PHP 8.2+ with `ext-dom`, and `ext-ffi` on Linux with glibc (x86_64, arm64)
-or the `wasmtime` program on the `PATH`
+PHP 8.2+ with `ext-dom`, and `ext-ffi` on Linux with glibc 2.17+ (x86_64,
+arm64) or the `wasmtime` program on the `PATH`
 
 ```bash
 composer require lpdfio/lpdf
