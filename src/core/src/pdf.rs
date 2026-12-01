@@ -2916,37 +2916,35 @@ impl PathSink for PathBounds {
 /// Draw a layer's path data into `content`, its y flipped (canvas top-down → PDF bottom-up). The data was checked
 /// when the document was read (`check_path_data` in `canvas.rs`), and the engine's own paths are lines: it holds no
 /// arc, so the simplifying parser gives absolute lines, cubic and quadratic curves and closes, and does no trig, and
-/// every point is a finite `f32`.
+/// every point is a finite `f32`, and so is each control point a quadratic curve gets as a cubic one.
 fn emit_svg_path(content: &mut impl PathSink, d: &str, page_h: f32) {
     use svgtypes::SimplePathSegment as Segment;
-    let flip = |y: f32| page_h - y;
-    // Where the pen is, for a quadratic curve, and where its subpath began, where a close takes it.
-    let (mut at, mut start) = ((0.0_f32, 0.0_f32), (0.0_f32, 0.0_f32));
+    let flip = |y: f64| page_h - y as f32;
+    // Where the pen is, for a quadratic curve, and where its subpath began, where a close takes it. In `f64`, as the
+    // parser gives them, so a quadratic curve's control points, which lie between its points, can't overflow.
+    let (mut at, mut start) = ((0.0_f64, 0.0_f64), (0.0_f64, 0.0_f64));
     for segment in svgtypes::SimplifyingPathParser::from(d).map_while(Result::ok) {
         match segment {
             Segment::MoveTo { x, y } => {
-                at = (x as f32, y as f32);
+                at = (x, y);
                 start = at;
-                content.move_to(at.0, flip(at.1));
+                content.move_to(x as f32, flip(y));
             }
             Segment::LineTo { x, y } => {
-                at = (x as f32, y as f32);
-                content.line_to(at.0, flip(at.1));
+                at = (x, y);
+                content.line_to(x as f32, flip(y));
             }
             Segment::CurveTo { x1, y1, x2, y2, x, y } => {
-                at = (x as f32, y as f32);
-                content.cubic_to(x1 as f32, flip(y1 as f32), x2 as f32, flip(y2 as f32), at.0, flip(at.1));
+                at = (x, y);
+                content.cubic_to(x1 as f32, flip(y1), x2 as f32, flip(y2), x as f32, flip(y));
             }
             Segment::Quadratic { x1, y1, x, y } => {
                 // The cubic curve a quadratic one is: each control point two thirds of the way from its end to the
                 // quadratic's control point.
-                let (qx, qy, ex, ey) = (x1 as f32, y1 as f32, x as f32, y as f32);
-                let cp1x = at.0 + (qx - at.0) * 2.0 / 3.0;
-                let cp1y = at.1 + (qy - at.1) * 2.0 / 3.0;
-                let cp2x = ex + (qx - ex) * 2.0 / 3.0;
-                let cp2y = ey + (qy - ey) * 2.0 / 3.0;
-                content.cubic_to(cp1x, flip(cp1y), cp2x, flip(cp2y), ex, flip(ey));
-                at = (ex, ey);
+                let (cp1x, cp1y) = (at.0 + (x1 - at.0) * 2.0 / 3.0, at.1 + (y1 - at.1) * 2.0 / 3.0);
+                let (cp2x, cp2y) = (x + (x1 - x) * 2.0 / 3.0, y + (y1 - y) * 2.0 / 3.0);
+                content.cubic_to(cp1x as f32, flip(cp1y), cp2x as f32, flip(cp2y), x as f32, flip(y));
+                at = (x, y);
             }
             Segment::ClosePath => {
                 content.close_path();
