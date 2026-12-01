@@ -8,8 +8,8 @@
 // Three more checks keep the test honest:
 // - For an enumeration or a boolean, every value but the default has to change the PDF too, so a value the
 //   engine does not implement is found as well as a whole attribute.
-// - What the engine does not use yet is listed in IGNORED and IGNORED_VALUES with the reason, and the test
-//   requires it to stay unused: the day it is implemented the test fails, and the entry goes.
+// - An attribute or a value the engine does not use comes out of the schema, so the parser refuses it as any
+//   other the element doesn't have. IGNORED and IGNORED_VALUES, for what is declared and unused, stay empty.
 // - Every attribute of the schema has to be tested, listed in UNTESTED or be a data-binding attribute, and every
 //   entry here has to name something that is in the schema, so a new attribute cannot slip through.
 //
@@ -33,31 +33,13 @@ use roxmltree::{Document, Node};
 
 // ── Verdicts the engine is known to give ──────────────────────────────────────
 
-/// Attributes the schema declares and the engine does not use yet: `element@attribute`, and why. The test
-/// requires them to have no effect; when one is implemented, the test fails and the entry is removed.
-const IGNORED: &[(&str, &str)] = &[
-    ("region@w", "read and not used: it is for the left and right pins, which are not implemented"),
-    ("section@title", "read and not used: the outline takes its entries from bookmarks"),
-    ("divider@debug", "the debug outline is drawn for boxes, and a divider is not one"),
-    ("field@debug", "the debug outline is drawn for boxes, and a field is not one"),
-    ("img@font", "an image is laid out as the picture alone: the attribute is read and not used"),
-    ("img@font-size", "an image is laid out as the picture alone: the attribute is read and not used"),
-    ("img@gap", "an image is laid out as the picture alone: the attribute is read and not used"),
-    ("img@debug", "an image is laid out as the picture alone: the attribute is read and not used"),
-];
+/// Attributes the schema declares and the engine does not use: `element@attribute`, and why. It stays empty: an
+/// attribute the engine does not use comes out of the schema. An entry here would have to have no effect.
+const IGNORED: &[(&str, &str)] = &[];
 
-/// Values of an enumeration the engine does not use yet: `element@attribute=value`, and why. Each has to stay
-/// without effect, like the entries of IGNORED.
-const IGNORED_VALUES: &[(&str, &str)] = &[
-    (
-        "region@pin=left",
-        "the left and right pins are not implemented: the region stays where it is written, as a top one does when it comes first",
-    ),
-    (
-        "region@pin=right",
-        "the left and right pins are not implemented: the region stays where it is written, as a top one does when it comes first",
-    ),
-];
+/// Values of an enumeration the engine does not use: `element@attribute=value`, and why. It stays empty, like
+/// IGNORED: a value the engine does not use comes out of the schema.
+const IGNORED_VALUES: &[(&str, &str)] = &[];
 
 /// Attributes that change the PDF file and not what a page shows: `element@attribute`, and why. The test cannot
 /// tell the two apart; these were found by reading the engine. Each has to keep changing the PDF.

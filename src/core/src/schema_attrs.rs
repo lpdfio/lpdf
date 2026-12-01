@@ -328,7 +328,6 @@ const LAYOUT: Attributes = &[
 const LAYOUT_REGION: Attributes = &[
     ("pin", Kind::Constants(&["Pin"])),
     ("page", Kind::Constants(&["PageScope"])),
-    ("w", Kind::Text),
     ("debug", Kind::Boolean),
     ("col", Kind::Integer { min: Some(1), max: Some(12) }),
     ("colspan", Kind::Integer { min: Some(1), max: Some(12) }),
@@ -560,7 +559,6 @@ const SECTION: Attributes = &[
     ("bleed", Kind::Text),
     ("background", Kind::Text),
     ("ruling", Kind::Text),
-    ("title", Kind::Text),
     ("debug", Kind::Boolean),
     ("type", Kind::Constants(&["SectionType"])),
     ("footnote-counter", Kind::Constants(&["FootnoteCounter"])),
@@ -744,7 +742,6 @@ const DIVIDER: Attributes = &[
     ("color", Kind::Text),
     ("thickness", Kind::Text),
     ("width", Kind::Text),
-    ("debug", Kind::Boolean),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
@@ -772,15 +769,11 @@ const IMG: Attributes = &[
     ("alt", Kind::Text),
     ("height", Kind::Text),
     ("width", Kind::Text),
-    ("font", Kind::Text),
-    ("font-size", Kind::Text),
-    ("gap", Kind::Text),
     ("padding", Kind::Text),
     ("background", Kind::Text),
     ("border", Kind::Text),
     ("radius", Kind::Text),
     ("paginate", Kind::Constants(&["Paginate"])),
-    ("debug", Kind::Boolean),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
@@ -944,7 +937,6 @@ const FIELD: Attributes = &[
     ("height", Kind::Text),
     ("background", Kind::Text),
     ("border", Kind::Text),
-    ("debug", Kind::Boolean),
     ("ocg", Kind::Constants(&["Ocg"])),
 ];
 
@@ -1125,8 +1117,6 @@ pub(crate) const CONSTANTS: &[Constant] = &[
     Constant { name: "Pin", area: "layout", members: &[
         Member { value: "top", pascal: "Top", snake: "TOP" },
         Member { value: "bottom", pascal: "Bottom", snake: "BOTTOM" },
-        Member { value: "left", pascal: "Left", snake: "LEFT" },
-        Member { value: "right", pascal: "Right", snake: "RIGHT" },
         Member { value: "inset", pascal: "Inset", snake: "INSET" },
     ] },
     Constant { name: "BarcodeType", area: "shared", members: &[

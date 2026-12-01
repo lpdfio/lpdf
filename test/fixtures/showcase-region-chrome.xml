@@ -102,9 +102,8 @@
         </text>
 
         <text font-size="m">
-          Region <span font="Helvetica-Bold">pin="left"</span> and
-          <span font="Helvetica-Bold">pin="right"</span> are schema-valid for forward
-          compatibility but their implementation is deferred to a later phase.
+          This paragraph runs on to the second page, which repeats the header and the
+          footer and leaves out the <span font="Helvetica-Bold">page="first"</span> banner.
         </text>
       </column>
     </layout>

@@ -393,9 +393,9 @@ fn an_image_between_two_links_to_one_url_leaves_them_two_links_in_order() {
 }
 
 #[test]
-fn a_region_on_the_side_stays_in_the_reading_and_a_header_is_decoration() {
-    let side = render(&document(r#"<region pin="left"><img name="chart" width="40pt"/></region><text>Body</text>"#)).unwrap_err();
-    assert!(side.contains("the image 'chart' has no alt"), "a side region is read, so its image needs alt: {side}");
+fn an_inset_region_stays_in_the_reading_and_a_header_is_decoration() {
+    let inset = render(&document(r#"<region pin="inset" top="20pt" height="60pt"><img name="chart" width="40pt"/></region><text>Body</text>"#)).unwrap_err();
+    assert!(inset.contains("the image 'chart' has no alt"), "an inset is read, so its image needs alt: {inset}");
     assert!(render(&document(r#"<region pin="top"><img name="chart" width="40pt"/></region><text>Body</text>"#)).is_ok());
 }
 

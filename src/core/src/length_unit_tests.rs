@@ -285,7 +285,6 @@ c
 ]]></markdown-content></markdown>"#));
     vec![
         ("ruling thickness", format!(r#"<lpdf version="1"><tokens><rulings><ruling name="paper"><lines step="10pt" thickness="{length}"/></ruling></rulings></tokens><document><section ruling="paper"><layout><text>x</text></layout></section></document></lpdf>"#)),
-        ("region width", flow(format!(r#"<region pin="top" w="{length}"><text>h</text></region><text>x</text>"#))),
         ("region inset", section(r#"columns="2""#, &format!(r#"<layout><region pin="inset" top="{length}" height="{length}"><text>i</text></region><text>x</text></layout>"#))),
         ("barcode-at", document("", &format!(r#"<layer><barcode-at type="code128" data="LP-1" x="{length}" y="{length}" width="100pt" height="40pt"/></layer>"#))),
         ("barcode height", flow(format!(r#"<barcode type="code128" data="LP-1" width="100pt" height="{length}"/>"#))),
