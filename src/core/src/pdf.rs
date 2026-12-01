@@ -3727,8 +3727,8 @@ fn allocate_ids(
     //   - widget_id (merged field+annotation, or radio child widget)
     //   - appearance XObject refs:
     //       Text/Dropdown/Button: 1 (normal AP stream)
-    //       Checkbox: 2 (/Yes + /Off)
-    //       Radio:    2 (/On  + /Off)
+    //       Checkbox: 2 (on state named after its value, /Yes without one, + /Off)
+    //       Radio:    2 (on state named after its value + /Off)
     let mut field_alloc: Vec<FieldAllocIds> = Vec::new();
     // Radio parent dicts: deduplicated by group name.
     let mut radio_parent_alloc: Vec<(String, Ref)> = Vec::new();
@@ -4404,7 +4404,7 @@ fn write_fields(
                 }
             }
             FieldKind::Checkbox => {
-                // /Yes appearance: border + checkmark.
+                // On appearance: border + checkmark.
                 {
                     let ap_id = fa.ap_ids[0];
                     let mut ap_content = Content::new();
