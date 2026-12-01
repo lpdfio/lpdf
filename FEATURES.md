@@ -327,7 +327,8 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 
 | Supported | Since | Docs |
 |---|---|---|
-| Fillable AcroForm fields: text, checkbox, dropdown, radio button and button, with a default value, `required`, `readonly`, `max-len`, a `background` and a `border` (not on a radio button), and a button that posts the form's fields to its `action-url` as a web form, as an HTML form does | 0.24.0 | [Field](https://lpdf.io/docs/doc/layout/field/) |
+| Fillable AcroForm fields: text, checkbox, dropdown, radio button and push button, with a default value, `required`, `readonly`, `max-len`, and a `background` and a `border` (not on a radio button) | 0.24.0 | [Field](https://lpdf.io/docs/doc/layout/field/) |
+| A push button that posts the form's fields to its `action-url` as a web form, as an HTML form does, a checked checkbox sending its `value` | 0.39.0 | [Field, submit](https://lpdf.io/docs/doc/layout/field/#submit) |
 | Fields in the font around them (`font` on the document or a box), so a PDF/A file carries a form in an embedded font | 0.39.0 | [Field, font](https://lpdf.io/docs/doc/layout/field/#font) |
 | The value of a text field and a dropdown drawn in the field, so a viewer that draws what a file stores shows it before the field has focus | 0.39.0 | [Field, value](https://lpdf.io/docs/doc/layout/field/#value) |
 
