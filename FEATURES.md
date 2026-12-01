@@ -540,7 +540,7 @@ A document built in code can name the words an attribute takes as constants. Doc
 
 | Supported | Since | Docs |
 |---|---|---|
-| Rendering in a web page, with `initLpdf` from `@lpdfio/lpdf/browser`, the browser entry of the JavaScript SDK | 0.24.0 | [Installation](https://lpdf.io/docs/install/) |
+| Rendering in a web page, with `initLpdf` from `@lpdfio/lpdf/browser`, the browser entry of the JavaScript SDK | 0.24.0 | [Installation, JavaScript in a browser](https://lpdf.io/docs/install/#javascript-in-a-browser) |
 
 - What `initLpdf` returns has `render`, `stamp`, `merge` and
   `checkLicenseKey`, and the `load` methods: `loadFont`, `loadImage`,
