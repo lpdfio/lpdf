@@ -562,7 +562,7 @@ from 1 to 10, and how much a barcode holds are given in their areas.
 | Memory: a render that allocates more stops with `the render needs more memory than its cap of 1024 MB` | 1024 MB | `maxMemoryMb` on the engine's options, from 1 to 4096 | 0.33.0 | [Installation, memory limit](https://lpdf.io/docs/install/#memory-limit) |
 | Nesting: 100 levels, `<lpdf>` included, so lists nest 47 deep | 100 | Fixed | 0.33.0 | [XML schema, document structure](https://lpdf.io/docs/xml/schema/#document-structure) |
 | The JSON of a document built in code: `the document tree's JSON nests its objects and arrays more than 256 levels deep` | 256 | Fixed | 0.33.0 | [XML schema, document structure](https://lpdf.io/docs/xml/schema/#document-structure) |
-| The JSON of the data: its objects and arrays nest 126 levels at most, and 127 in JavaScript | 126 | Fixed | 0.24.0 | [Data binding](https://lpdf.io/docs/data/binding/) |
+| The JSON of the data: its objects and arrays nest 126 levels at most, and 127 in JavaScript. C# stopped at 63 before 0.39.0 | 126 | Fixed | 0.24.0 | [Data binding](https://lpdf.io/docs/data/binding/) |
 | Quotes and list items a Markdown nests in one another, and fewer of each in a mix | 31 quotes or 47 list items | Fixed | 0.33.0 | [Markdown, how deep it nests](https://lpdf.io/docs/doc/markdown/#how-deep-it-nests) |
 | Emphasis, strong text, strikethrough and links a Markdown nests in one another | 100 | Fixed | 0.33.0 | [Markdown, how deep it nests](https://lpdf.io/docs/doc/markdown/#how-deep-it-nests) |
 | The elements of an SVG image, once its `use`, marker and clip path references are followed | 100,000 | Fixed | 0.35.0 | [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg) |
