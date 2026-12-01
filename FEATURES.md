@@ -8,11 +8,12 @@ engine of v0.39.0.
 - **Refused** means the render stops with an error that says what to change. Lpdf repairs nothing in a document by itself.
 - What this file doesn't list is not supported.
 - The same document gives the same PDF in every SDK: JavaScript, Python, Java, C# and PHP. Options and methods, such as `createdOn` and `loadImage`, are named here as JavaScript names them, and each SDK has them in its own case.
-- JavaScript, Python, Java and C# need their runtime and nothing else:
-  Node.js 20, Python 3.11, Java 17 and .NET 8, or later. PHP 8.2 or later
-  needs `ext-dom` too, and either `ext-ffi` on Linux with glibc 2.17 or
-  newer (x86_64, arm64) or the `wasmtime` program on the `PATH`: see
-  [Installation](https://lpdf.io/docs/install/).
+- JavaScript runs on Node.js 20 or later, or [in a
+  browser](#javascript-in-a-browser). Python, Java and C# need their
+  runtime and nothing else: Python 3.11, Java 17 and .NET 8, or later. PHP
+  8.2 or later needs `ext-dom` too, and either `ext-ffi` on Linux with
+  glibc 2.17 or newer (x86_64, arm64) or the `wasmtime` program on the
+  `PATH`: see [Installation](https://lpdf.io/docs/install/).
 
 **Areas:** [PDF standards and output](#pdf-standards-and-output) ·
 [What combines with what](#what-combines-with-what) · [Images](#images) ·
