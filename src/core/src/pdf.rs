@@ -2799,8 +2799,9 @@ fn gradient_matrix(gradient: &Gradient, x: f32, y: f32, w: f32, h: f32) -> [f32;
     let (center_x, center_y) = (x + w / 2.0, y + h / 2.0);
     match gradient.kind {
         GradientKind::Linear => {
-            // The engine's own sine and cosine, so every build writes the same numbers.
-            let (sin, cos) = crate::angles::sin_cos(gradient.angle.to_radians());
+            // The engine's own sine and cosine, so every build writes the same numbers, of the angle within a turn,
+            // which is exact, so a huge one stays finite.
+            let (sin, cos) = crate::angles::sin_cos((gradient.angle % 360.0).to_radians());
             let (sin, cos) = (snap_to_zero(sin as f32), snap_to_zero(cos as f32));
             // Angles run from the top of the box, and PDF's y points up.
             let (dx, dy) = (sin, -cos);
@@ -6766,6 +6767,26 @@ mod tests {
 
     fn linear(angle: f32) -> Gradient {
         Gradient { kind: GradientKind::Linear, angle, stops: Vec::new() }
+    }
+
+    #[test]
+    fn a_linear_gradient_takes_the_engines_sine_and_cosine_at_every_half_degree() {
+        // The platform's sin and cos differ from them in the last digit at some of these angles.
+        for step in 0..720 {
+            let angle = step as f32 / 2.0;
+            let (sin, cos) = crate::angles::sin_cos(angle.to_radians());
+            let (sin, cos) = (snap_to_zero(sin as f32), snap_to_zero(cos as f32));
+            let length = (100.0 * sin).abs() + (50.0 * cos).abs();
+            let matrix = gradient_matrix(&linear(angle), 0.0, 0.0, 100.0, 50.0);
+            assert_eq!([matrix[0], matrix[1]], [sin * length, -cos * length], "{angle}");
+        }
+    }
+
+    #[test]
+    fn a_huge_gradient_angle_runs_as_the_angle_within_a_turn_does() {
+        let huge = gradient_matrix(&linear(1e30), 0.0, 0.0, 100.0, 50.0);
+        assert!(huge.iter().all(|n| n.is_finite()), "{huge:?}");
+        assert_eq!(huge, gradient_matrix(&linear(1e30_f32 % 360.0), 0.0, 0.0, 100.0, 50.0));
     }
 
     #[test]

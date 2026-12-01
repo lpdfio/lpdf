@@ -1389,4 +1389,3 @@ fn an_arc_is_cut_into_curves_of_a_quarter_turn_at_most_and_ends_where_it_says() 
         assert!((point[0].hypot(point[1]) - 10.0).abs() < 0.01, "{point:?} is on the circle");
     }
 }
-

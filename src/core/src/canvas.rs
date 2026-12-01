@@ -335,9 +335,9 @@ fn parse_transform(s: &str) -> Result<Option<[f32; 6]>, String> {
 }
 
 /// The CTM that turns by `deg` degrees around `cx`, `cy`, with the engine's own sine and cosine, so every build
-/// writes the same numbers.
+/// writes the same numbers. The angle is taken within a turn first, which is exact, so a huge one stays finite.
 fn rotation(deg: f32, cx: f32, cy: f32) -> [f32; 6] {
-    let (sin, cos) = crate::angles::sin_cos(deg.to_radians());
+    let (sin, cos) = crate::angles::sin_cos((deg % 360.0).to_radians());
     let (sin, cos) = (sin as f32, cos as f32);
     let e = cx - cx * cos + cy * sin;
     let f = cy - cx * sin - cy * cos;
@@ -958,6 +958,25 @@ mod tests {
             kind: ShapeKind::Checkbox, fill: None, stroke: Some("#737373".into()), stroke_width: Some(1.0),
             stroke_dash: None, tick: tick.map(str::to_string),
         }
+    }
+
+    #[test]
+    fn a_rotation_takes_the_engines_sine_and_cosine_at_every_half_degree() {
+        // The platform's sin and cos differ from them in the last digit at some of these angles.
+        for step in 0..720 {
+            let deg = step as f32 / 2.0;
+            let (sin, cos) = crate::angles::sin_cos(deg.to_radians());
+            let (sin, cos) = (sin as f32, cos as f32);
+            let [a, b, c, d, _, _] = rotation(deg, 0.0, 0.0);
+            assert_eq!([a, b, c, d], [cos, sin, -sin, cos], "{deg}");
+        }
+    }
+
+    #[test]
+    fn a_huge_rotation_turns_as_its_angle_within_a_turn_does() {
+        let huge = rotation(1e30, 100.0, 100.0);
+        assert!(huge.iter().all(|n| n.is_finite()), "{huge:?}");
+        assert_eq!(huge, rotation(1e30_f32 % 360.0, 100.0, 100.0));
     }
 
     #[test]
