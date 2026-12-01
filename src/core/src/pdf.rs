@@ -2813,8 +2813,10 @@ fn gradient_matrix(gradient: &Gradient, x: f32, y: f32, w: f32, h: f32) -> [f32;
             ]
         }
         GradientKind::Radial => {
-            // Out to the farthest corner.
-            let radius = w.hypot(h) / 2.0;
+            // Out to the farthest corner. A square root in f64, not the platform's `hypot`, which rounds differently
+            // from one build to the next: IEEE gives the square root, the products and their sum exactly.
+            let (w64, h64) = (f64::from(w), f64::from(h));
+            let radius = ((w64 * w64 + h64 * h64).sqrt() / 2.0) as f32;
             [radius, 0.0, 0.0, radius, center_x, center_y]
         }
     }
@@ -6779,6 +6781,18 @@ mod tests {
             let length = (100.0 * sin).abs() + (50.0 * cos).abs();
             let matrix = gradient_matrix(&linear(angle), 0.0, 0.0, 100.0, 50.0);
             assert_eq!([matrix[0], matrix[1]], [sin * length, -cos * length], "{angle}");
+        }
+    }
+
+    #[test]
+    fn a_radial_gradient_reaches_its_farthest_corner_by_a_square_root_in_f64() {
+        // The square root that every build computes the same. The WASM build's hypot differed from it in the last digit
+        // for some boxes, though the native one on a Mac agrees, so this pins the formula, not the difference.
+        let radial = Gradient { kind: GradientKind::Radial, ..linear(0.0) };
+        for step in 1..=400 {
+            let (w, h) = (step as f32 * 1.37, (401 - step) as f32 * 0.83);
+            let radius = ((f64::from(w) * f64::from(w) + f64::from(h) * f64::from(h)).sqrt() / 2.0) as f32;
+            assert_eq!(gradient_matrix(&radial, 0.0, 0.0, w, h)[0], radius, "{w} x {h}");
         }
     }
 
