@@ -88,10 +88,14 @@ pub(crate) fn is_language_tag(value: &str) -> bool {
 }
 
 /// Check `node` and the nodes below it in reading order. `last_level` is the level of the heading before it, 0 before
-/// the first. A header or a footer is decoration, so its images need no `alt` and its headings don't count.
+/// the first. A header or a footer is decoration, so its images need no `alt` and its headings don't count, but a
+/// form field in one is still a widget the file's structure leaves out.
 fn check_node(part: PdfUa, node: &Node, last_level: &mut u8) -> Result<(), String> {
     if node.role == Role::Artifact {
-        return Ok(());
+        return match first_field(node) {
+            Some(field) => Err(field_refusal(part, field)),
+            None => Ok(()),
+        };
     }
     match node.kind {
         NodeKind::Img if node.alt().is_none() => {
@@ -110,12 +114,7 @@ fn check_node(part: PdfUa, node: &Node, last_level: &mut u8) -> Result<(), Strin
                 bars mean nothing read aloud: add alt, such as alt=\"Revenue per month, highest in March\", or \
                 alt=\"\" when it is decoration"));
         }
-        NodeKind::Field => {
-            let name = node.field_name.as_deref().map(|n| format!(" '{n}'")).unwrap_or_default();
-            return Err(refusal(part, &format!("the form field{name} can't be in a PDF/UA file yet: PDF/UA asks \
-                every field to be a Form element of the file's structure with a description, which the engine does \
-                not write. Remove the field, or remove pdfua")));
-        }
+        NodeKind::Field => return Err(field_refusal(part, node)),
         _ => {}
     }
     if let Role::Heading(level) = node.role {
@@ -135,6 +134,22 @@ fn check_node(part: PdfUa, node: &Node, last_level: &mut u8) -> Result<(), Strin
         check_node(part, child, last_level)?;
     }
     Ok(())
+}
+
+/// The first form field at or below `node`, in reading order.
+fn first_field(node: &Node) -> Option<&Node> {
+    if node.kind == NodeKind::Field {
+        return Some(node);
+    }
+    node.children.iter().find_map(first_field)
+}
+
+/// The error for a form field, which a PDF/UA file holds as a Form element of its structure.
+fn field_refusal(part: PdfUa, field: &Node) -> String {
+    let name = field.field_name.as_deref().map(|n| format!(" '{n}'")).unwrap_or_default();
+    refusal(part, &format!("the form field{name} can't be in a PDF/UA file yet: PDF/UA asks every field to be a \
+        Form element of the file's structure with a description, which the engine does not write. Remove the field, \
+        or remove pdfua"))
 }
 
 /// The start of a text, for an error that names it.
@@ -227,6 +242,25 @@ mod tests {
         let error = check_xml(META, r#"<field type="text" name="email"/>"#).unwrap_err();
         assert!(error.contains("the form field 'email'") && error.contains("Form element"), "{error}");
         assert!(!error.contains("Helvetica"), "the font is no reason: {error}");
+    }
+
+    #[test]
+    fn a_form_field_in_a_header_or_a_footer_is_the_error_a_field_in_the_flow_is() {
+        let in_the_flow = check_xml(META, r#"<field type="text" name="email"/>"#).unwrap_err();
+        for layout in [
+            r#"<region pin="top"><field type="text" name="email"/></region><text>Body</text>"#,
+            r#"<region pin="bottom"><field type="text" name="email"/></region><text>Body</text>"#,
+            r#"<region pin="top"><row><column><field type="text" name="email"/></column></row></region><text>Body</text>"#,
+        ] {
+            assert_eq!(check_xml(META, layout), Err(in_the_flow.clone()), "{layout}");
+        }
+    }
+
+    #[test]
+    fn a_heading_of_any_level_in_a_header_or_a_footer_does_not_count() {
+        let layout = r#"<region pin="top"><text role="h3">Report</text></region>
+            <region pin="bottom"><text role="h2">Page</text></region><text role="h1">Body</text>"#;
+        assert_eq!(check_xml(META, layout), Ok(()));
     }
 
     #[test]

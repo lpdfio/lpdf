@@ -400,6 +400,17 @@ fn a_region_on_the_side_stays_in_the_reading_and_a_header_is_decoration() {
 }
 
 #[test]
+fn a_form_field_in_a_header_or_a_footer_is_refused_as_one_in_the_flow() {
+    let field = r#"<field type="text" name="email" height="20pt"/>"#;
+    let in_the_flow = render(&document(field)).unwrap_err();
+    assert!(in_the_flow.contains("the form field 'email' can't be in a PDF/UA file"), "{in_the_flow}");
+    for pin in ["top", "bottom"] {
+        let error = render(&document(&format!(r#"<region pin="{pin}">{field}</region><text>Body</text>"#))).unwrap_err();
+        assert_eq!(error, in_the_flow, "a field in a region pinned to the {pin}");
+    }
+}
+
+#[test]
 fn an_image_without_alt_is_an_error_that_names_it() {
     let error = render(&document(r#"<img name="chart" width="40pt"/>"#)).unwrap_err();
     assert!(error.contains("the image 'chart' has no alt"), "{error}");

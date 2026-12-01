@@ -75,7 +75,7 @@ Each error is listed under [Factur-X / ZUGFeRD, what it checks](https://lpdf.io/
 - The tags come from the document's own elements: paragraphs, headings (`role="h1"` to `"h6"`), tables with the header cells of their `<thead>`, lists, links, footnotes, the table of contents, and images, barcodes, charts and layers with their `alt`. Headers, footers, backgrounds and borders are marked as decoration.
 - Refused: no `title` or no `lang` on `<meta>`, a `lang` that is not a language tag, an `<img>`, a `<barcode>` or a `<chart>` of the layout without `alt` outside a header or a footer, a first heading that is not an `h1`, and a heading that skips a level going down.
 - Refused, as for PDF/A: text in a built-in font, a font whose file was not loaded or whose license forbids embedding, a character its font has no glyph for, and a barcode's printed digits.
-- Refused: a form field, which a PDF/UA file holds as a Form element of its structure (`the form field 'name' can't be in a PDF/UA file yet`).
+- Refused: a form field wherever it is, in a header or a footer too, which a PDF/UA file holds as a Form element of its structure (`the form field 'name' can't be in a PDF/UA file yet`).
 - Refused: an encrypted file whose `allow` leaves out `accessibility`.
 - Refused: bulk records (`a bulk table is not tagged for a reader`).
 - The render needs `createdOn`.
