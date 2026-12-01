@@ -90,8 +90,8 @@ impl Document {
                         for lc in layout_children {
                             match lc {
                                 LayoutChild::Content(node) => middle.push(node),
-                                // A header or a footer is drawn on every page, so a screen reader skips it. A region
-                                // that stays in the flow is read with it, and so is an inset.
+                                // A header or a footer is drawn on every page, so a screen reader skips it; an inset
+                                // is read with the flow.
                                 LayoutChild::Region(reg) => match reg.pin {
                                     RegionPin::Top    => top.push(Node { role: Role::Artifact, ..region_to_compat_node(reg) }),
                                     RegionPin::Bottom => bottom.push(Node { role: Role::Artifact, ..region_to_compat_node(reg) }),
@@ -6746,7 +6746,7 @@ mod tests {
     }
 
     #[test]
-    fn the_values_that_did_nothing_are_refused_as_any_an_element_does_not_have() {
+    fn a_side_pin_and_attributes_the_schema_does_not_declare_are_refused_from_xml_and_a_tree() {
         // (the layout's child or the section's attribute, as XML; the same as a kit tree; what the error names)
         let cases: [(&str, &str, &str, &str, &str); 10] = [
             (r#"<region pin="left"><text>Side</text></region>"#, "", r#"{"type":"region","attrs":{"pin":"left"},"nodes":[]}"#, "", "invalid pin 'left' — use top, bottom or inset"),
