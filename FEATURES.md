@@ -548,8 +548,9 @@ A document built in code can name the words an attribute takes as constants. Doc
   engine's options, `timeout` and `maxMemoryMb`, as its third argument.
 - Renders, stamps and merges run on a Web Worker, one at a time, since
   0.33.0, so the page stays responsive. The worker starts from a `blob:`
-  URL: a page with a Content-Security-Policy allows `blob:` in
-  `worker-src`.
+  URL: a page with a Content-Security-Policy allows `blob:` in `worker-src`,
+  and `'wasm-unsafe-eval'` in its `script-src`, or its `default-src` where
+  it sets no `script-src`, for the engine `initLpdf` compiles.
 - It reads no `src`: a font, an image, a file, a press profile and a
   Markdown's styles come from the `load` methods.
 - It has none of the builders (`L`, `LChart`, `LMarkdown`), no
@@ -584,7 +585,7 @@ from 1 to 10, and how much a barcode holds are given in their areas.
 | The series of a chart, after the data is bound | 100 | Fixed | 0.39.0 | [Chart, limits](https://lpdf.io/docs/doc/layout/chart/#limits) |
 | The values of a chart, the total of a stack, `min` and `max`, either side of zero: `a chart holds values of 1,000,000,000,000,000 at most, either side of zero` | 1,000,000,000,000,000 | Fixed | 0.39.0 | [Chart, limits](https://lpdf.io/docs/doc/layout/chart/#limits) |
 | The files of a merge | 1,000 | Fixed | 0.36.0 | [Merging PDFs for print, files that are refused](https://lpdf.io/docs/merge/#files-that-are-refused) |
-| The content streams of a page to merge, decoded together | 256 MiB | Fixed | 0.36.0 | [Merging PDFs for print](#merging-pdfs-for-print) |
+| The content streams of a page to merge, when it has several, decoded together | 256 MiB | Fixed | 0.36.0 | [Merging PDFs for print](#merging-pdfs-for-print) |
 | The nesting of an object in a file to merge | 128 levels | Fixed | 0.36.0 | [Merging PDFs for print](#merging-pdfs-for-print) |
 
 - There is no limit on the size of the XML, or of a document built in code.
