@@ -87,6 +87,10 @@ fn elements() -> Vec<(&'static str, Vec<(&'static str, &'static str)>, Vec<(&'st
         ("barcode-at", vec![("type", "code128"), ("data", "1"), ("x", "0"), ("y", "0"), ("height", "20pt")], vec![
             ("height", "1000001pt"), ("width", "1000001pt"), ("y", "1000001"),
         ]),
+        // A QR code is drawn at the smaller of its width and height: each is held to the limit as it is written.
+        ("barcode-at", vec![("type", "qr"), ("data", "1"), ("x", "0"), ("y", "0"), ("height", "20pt")], vec![
+            ("height", "1000001pt"), ("width", "1000001pt"), ("width", "1000001mm"),
+        ]),
     ]
 }
 

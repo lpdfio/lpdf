@@ -288,12 +288,17 @@ fn layer_stroke_dash(text: &str) -> Result<String, String> {
     }
 }
 
-/// The `width` and `height` of a `text-at`, `img-at` or `barcode-at`, as its node has them: an error when one is past
-/// the limit, which quotes the attribute as `attribute` gives it.
-fn check_placed_size<'a>(node: &Node, attribute: impl Fn(&str) -> Option<&'a str>) -> Result<(), String> {
-    for (name, points) in [("width", node.width_constraint), ("height", node.img_height_constraint)] {
-        if points.is_some_and(|points| !within_limit(points)) {
-            return Err(past_the_limit(&format!("{name} '{}'", attribute(name).unwrap_or_default()), "pt"));
+/// The `width` and `height` of a `text-at`, `img-at` or `barcode-at`, as `attribute` gives them: an error when one is
+/// past the limit. Each is read as it is written, a length or a token of its row, and not as the node has it, since a
+/// QR code keeps the smaller of the two for both. A value that is neither, such as `fill`, has been read by the
+/// element already.
+fn check_placed_size<'a>(tokens: &Tokens, attribute: impl Fn(&str) -> Option<&'a str>) -> Result<(), String> {
+    let sides: [(&str, fn(&Tokens, &str) -> Result<f32, String>); 2] =
+        [("width", Tokens::resolve_width), ("height", Tokens::resolve_height)];
+    for (name, read) in sides {
+        let Some(text) = attribute(name) else { continue };
+        if read(tokens, text).is_ok_and(|points| !within_limit(points)) {
+            return Err(past_the_limit(&format!("{name} '{text}'"), "pt"));
         }
     }
     Ok(())
@@ -574,7 +579,7 @@ pub(crate) struct LayerContext<'a> {
 /// A `text-at`, `img-at` or `barcode-at`: the node of its flow version, and where it goes.
 fn parse_placed_elem(elem: &roxmltree::Node, ctx: &LayerContext) -> Result<CanvasPrimitive, String> {
     let node = parse_at_node(elem, ctx.tokens, ctx.asset_images, ctx.asset_fonts, ctx.text)?;
-    check_placed_size(&node, |name| elem.attribute(name))?;
+    check_placed_size(ctx.tokens, |name| elem.attribute(name))?;
     let anchor = elem.attribute("anchor").map(parse_anchor).transpose()?.unwrap_or(Anchor::TopLeft);
     let (x, y) = parse_canvas_position(elem, ctx.page_w, ctx.page_h)?;
     Ok(CanvasPrimitive::Placed(PlacedNode { node, x, y, anchor }))
@@ -801,7 +806,7 @@ fn read_tree_canvas_primitive(json: &serde_json::Value, ctx: &LayerContext, type
         })),
         "text-at" | "img-at" | "barcode-at" => {
             let node = parse_tree_at_node(json, tokens, ctx.asset_images, ctx.asset_fonts, ctx.text)?;
-            check_placed_size(&node, get_attr)?;
+            check_placed_size(tokens, get_attr)?;
             let anchor = get_attr("anchor").map(parse_anchor).transpose()?.unwrap_or(Anchor::TopLeft);
             let (x, y) = get_pos()?;
             Ok(CanvasPrimitive::Placed(PlacedNode { node, x, y, anchor }))
