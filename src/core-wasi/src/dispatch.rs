@@ -11,8 +11,10 @@
 //!   native library returns it whole (`Answer`).
 //! - `stamp` draws PNG images over the pages of an existing PDF and returns `{ "pdf": "<base64>" }`, the input with
 //!   an incremental update, or `{ "error": "…" }`. It takes no `input`, but `pdf`, the file as base64, `images`, the
-//!   PNGs by name as base64, and `stamps`, a list of stamps, each naming its PNG in `image`:
-//!   `{ "method": "stamp", "pdf": "…", "images": { "seal": "…" }, "stamps": [{ "image": "seal", "page": "last", … }] }`.
+//!   PNGs by name as base64, `stamps`, a list of stamps, each naming its PNG in `image`, and `options`, an object of
+//!   `allow-signed`, off by default:
+//!   `{ "method": "stamp", "pdf": "…", "images": { "seal": "…" }, "stamps": [{ "image": "seal", "page": "last", … }],
+//!   "options": { "allow-signed": true } }`.
 //! - `merge` merges existing PDFs into one made for printing and returns `{ "pdf": "<base64>" }`, or `{ "error": "…" }`.
 //!   It takes no `input`, but `sources`, a list of files, each with its `name` and its `pdf` as base64, and
 //!   `options`, an object of `allow-signed`, `allow-restricted` and `double-sided`, each off by default:
@@ -349,8 +351,8 @@ fn extract_request(req: &mut serde_json::Value, before: i64) -> Result<serde_jso
     cross_industry_invoice::extract(&xml, req["invoice_map"].as_str())
 }
 
-/// A `stamp` request: the PDF in `pdf`, as base64, and the `stamps`, each naming a PNG of the request's `images`;
-/// `licensed` when the request's key is, else each stamped page gets the attribution line.
+/// A `stamp` request: the PDF in `pdf`, as base64, the `stamps`, each naming a PNG of the request's `images`, and the
+/// `options`; `licensed` when the request's key is, else each stamped page gets the attribution line.
 /// Returns the file with the stamps added as an incremental update, or the error.
 fn stamp_request(req: &mut serde_json::Value, licensed: bool, before: i64) -> Result<Vec<u8>, String> {
     let cap = render_cap(req)?;
@@ -363,7 +365,8 @@ fn stamp_request(req: &mut serde_json::Value, licensed: bool, before: i64) -> Re
         _ => return Err("request missing 'pdf' field".to_string()),
     };
     let stamps = stamp::parse_stamps(&req["stamps"])?;
-    stamp::stamp(&pdf, &stamps, &build_image_registry(req), licensed)
+    let options = stamp::parse_options(&req["options"])?;
+    stamp::stamp(&pdf, &stamps, &options, &build_image_registry(req), licensed)
 }
 
 /// A `merge` request: the files in `sources`, each with its `name` and its `pdf` as base64, and the `options`;
@@ -1038,6 +1041,24 @@ mod tests {
         assert_eq!(stamp("2")["error"], "stamp 1: the PDF has no page 2: it has 1 page");
         let without = serde_json::json!({ "method": "stamp", "stamps": [] });
         assert_eq!(json(dispatch(without.to_string()))["error"], "request missing 'pdf' field");
+    }
+    #[test]
+    fn a_stamp_request_refuses_a_signed_pdf_unless_its_options_allow_it() {
+        let pdf = test_file("stamp/signed/approval-signature.pdf");
+        let stamp = |options: serde_json::Value| {
+            let req = serde_json::json!({
+                "method": "stamp", "pdf": base64::engine::general_purpose::STANDARD.encode(&pdf), "images": { "tall": TALL_PNG },
+                "stamps": [{ "image": "tall", "page": "1", "x": "10pt", "y": "10pt", "width": "50pt", "height": "50pt" }],
+                "options": options,
+            });
+            json(dispatch(req.to_string()))
+        };
+        let refused = stamp(serde_json::Value::Null);
+        assert!(refused["error"].as_str().is_some_and(|e| e.starts_with("the PDF is signed")), "{refused}");
+        let answer = stamp(serde_json::json!({ "allow-signed": true }));
+        let stamped = base64::engine::general_purpose::STANDARD.decode(answer["pdf"].as_str().expect(&answer.to_string())).unwrap();
+        assert!(stamped.starts_with(&pdf) && stamped.len() > pdf.len());
+        assert_eq!(stamp(serde_json::json!({ "allowSigned": true }))["error"], "the stamp has no option 'allowSigned'");
     }
 
     #[test]

@@ -3,9 +3,10 @@
 //! The engine writes PDFs and reads none, but here: `lopdf` reads the file, and the stamp adds an incremental update
 //! after its last byte, which leaves the original bytes as they were and keeps an owner password's encryption. The
 //! bytes a digital signature signed stay too, but Acrobat shows the signature as invalid, since the update changes a
-//! page after signing. The update holds the images, and a copy of each stamped page with its own
-//! `/Contents` and `/Resources`, which the stamp edits itself: `lopdf`'s page helpers nest a referenced contents array
-//! and hide inherited resources.
+//! page after signing: so a signed file is refused unless the call sets `allow-signed`, with the test of what is
+//! signed that a merge makes (`merge::signed`). The update holds the images, and a copy of each stamped page with its
+//! own `/Contents` and `/Resources`, which the stamp edits itself: `lopdf`'s page helpers nest a referenced contents
+//! array and hide inherited resources.
 //!
 //! A stamp's box is placed as a layer element is (`canvas.rs`), on the page as a viewer shows it: its crop box,
 //! turned by its `/Rotate`. The image is fitted in the box without distortion and placed in it by `align` and
@@ -21,6 +22,7 @@ use lopdf::{Dictionary, Document, IncrementalDocument, Object, ObjectId, Stream}
 use miniz_oxide::deflate::compress_to_vec_zlib;
 
 use crate::canvas::{apply_anchor_offset, parse_anchor, resolve_anchor, Anchor};
+use crate::merge::{read_flags, signed};
 use crate::page_scope::page_scope_indices;
 use crate::parse::{parse_measurement, parse_page_scope, parse_signed_measurement, PageScope};
 use crate::pdf::{
@@ -66,6 +68,22 @@ pub(crate) struct Stamp {
 
 /// The options a stamp takes, by the names the SDKs send.
 const OPTIONS: &[&str] = &["image", "page", "x", "y", "anchor", "width", "height", "align", "justify", "scale", "max-grow"];
+
+/// The options of a `stamp` call, beside its stamps, by the names the SDKs send.
+const CALL_OPTIONS: [&str; 1] = ["allow-signed"];
+
+/// What a `stamp` call does beyond its defaults. Each is off by default.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct Options {
+    /// Stamp a signed file, whose signature Acrobat then shows as invalid, rather than refuse it.
+    pub allow_signed: bool,
+}
+
+/// Read the options of a `stamp` call: an object of flags, or nothing.
+pub(crate) fn parse_options(value: &serde_json::Value) -> Result<Options, String> {
+    let [allow_signed] = read_flags(value, "stamp", CALL_OPTIONS)?;
+    Ok(Options { allow_signed })
+}
 
 /// Read the stamps of a `stamp` call: a list of objects, each with the name of a loaded image.
 pub(crate) fn parse_stamps(value: &serde_json::Value) -> Result<Vec<Stamp>, String> {
@@ -147,9 +165,9 @@ fn parse_stamp(item: &serde_json::Value) -> Result<Stamp, String> {
 }
 
 /// Draw each stamp over its pages of `pdf`, and return the file with the update appended: the input, byte for byte,
-/// then the new objects, a cross-reference section and a trailer. Unless `licensed`, each stamped page gets the
-/// attribution line in its top-right corner.
-pub(crate) fn stamp(pdf: &[u8], stamps: &[Stamp], images: &ImageRegistry, licensed: bool) -> Result<Vec<u8>, String> {
+/// then the new objects, a cross-reference section and a trailer. A signed file is an error unless `options` allow it.
+/// Unless `licensed`, each stamped page gets the attribution line in its top-right corner.
+pub(crate) fn stamp(pdf: &[u8], stamps: &[Stamp], options: &Options, images: &ImageRegistry, licensed: bool) -> Result<Vec<u8>, String> {
     // The images, decoded once each, by name, in the order the stamps first use them.
     let mut decoded: Vec<(String, Png)> = Vec::new();
     for (i, stamp) in stamps.iter().enumerate() {
@@ -172,6 +190,10 @@ pub(crate) fn stamp(pdf: &[u8], stamps: &[Stamp], images: &ImageRegistry, licens
     if prev.is_encrypted() {
         return Err("the PDF needs a password to open, and a stamp can't open it: stamp the file before it gets an open \
                     password, or remove the password first".to_string());
+    }
+    if !options.allow_signed && signed(&prev) {
+        return Err("the PDF is signed, and Acrobat shows a signature as invalid once a stamp has changed a page after \
+                    signing: set the allow-signed option to stamp it anyway".to_string());
     }
     let pages = prev.get_pages();
     if pages.is_empty() {
