@@ -19,7 +19,7 @@ use crate::parse::{
     elems, layout_margin, node_loc, parse_node, resolve_font_alias, resolve_parsed_node, Attrs, JsonAttrs, LayoutChild,
     Node, NodeKind, PendingBookmarks, Section, SectionChild, TextDefaults,
 };
-use crate::tokens::{FontDef, Tokens};
+use crate::tokens::{collapse_spaces, is_breaking_space, words_of, FontDef, Tokens};
 
 /// The default rules: what a `<markdown>` with no styles looks like.
 const DEFAULT_STYLES: &str = include_str!("../assets/markdown-styles.xml");
@@ -1199,7 +1199,12 @@ impl<'a> Writer<'a> {
         // An image is a block of its own, so the words around it are blocks too.
         let mut words: Vec<Piece> = Vec::new();
         let flush = |this: &mut Self, words: &mut Vec<Piece>, blocks: &mut Vec<Block>| -> Result<(), String> {
-            if words.iter().all(|piece| matches!(piece, Piece::Break) || matches!(piece, Piece::Text { text, .. } if text.trim().is_empty())) {
+            let blank = |piece: &Piece| match piece {
+                Piece::Break => true,
+                Piece::Text { text, .. } => words_of(text).next().is_none(),
+                _ => false,
+            };
+            if words.iter().all(blank) {
                 words.clear();
                 return Ok(());
             }
@@ -1264,7 +1269,7 @@ impl<'a> Writer<'a> {
                 _ => None,
             })
             .collect();
-        let label = label.split_whitespace().collect::<Vec<_>>().join(" ");
+        let label = collapse_spaces(&label);
         let bookmark = (number as u8 <= self.spec.bookmarks && !label.is_empty())
             .then(|| format!("<bookmark label=\"{}\" level=\"{number}\"/>", escape_attr(&label)));
         // Its level is its role, which a tagged PDF writes as its heading tag.
@@ -1536,9 +1541,10 @@ fn read_html(html: &str) -> Vec<HtmlPart> {
     parts
 }
 
-/// The words gathered so far, with the runs of white space in them as one space, as HTML sets them.
+/// The words gathered so far, with the runs of white space in them as one space, as HTML sets them. A no-break space is
+/// a character of its word, as it is in HTML.
 fn push_html_text(parts: &mut Vec<HtmlPart>, text: &mut String) {
-    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let words = collapse_spaces(text);
     text.clear();
     if !words.is_empty() {
         parts.push(HtmlPart::Text(decode_entities(&words)));
@@ -1640,7 +1646,7 @@ fn decode_entities(text: &str) -> String {
                 "gt" => '>',
                 "quot" => '"',
                 "apos" => '\'',
-                "nbsp" => ' ',
+                "nbsp" => '\u{A0}',
                 _ => {
                     let digits = name.strip_prefix('#')?;
                     let code = match digits.strip_prefix(['x', 'X']) {
@@ -1678,8 +1684,12 @@ fn is_url(src: &str) -> bool {
 fn lines_of(pieces: &[Piece]) -> Vec<Vec<Piece>> {
     let mut lines: Vec<Vec<Piece>> = pieces.split(|piece| matches!(piece, Piece::Break)).map(<[Piece]>::to_vec).collect();
     for line in &mut lines {
-        if let Some(Piece::Text { text, .. }) = line.first_mut() { *text = text.trim_start().to_string(); }
-        if let Some(Piece::Text { text, .. }) = line.last_mut() { *text = text.trim_end().to_string(); }
+        if let Some(Piece::Text { text, .. }) = line.first_mut() {
+            *text = text.trim_start_matches(is_breaking_space).to_string();
+        }
+        if let Some(Piece::Text { text, .. }) = line.last_mut() {
+            *text = text.trim_end_matches(is_breaking_space).to_string();
+        }
         line.retain(|piece| !matches!(piece, Piece::Text { text, .. } if text.is_empty()));
     }
     lines.retain(|line| !line.is_empty());
@@ -1965,7 +1975,7 @@ mod tests {
     #[test]
     fn character_references_in_raw_html_are_the_characters() {
         let nodes = nodes("<p>1 &lt; 2 &amp;&amp; 3&nbsp;&gt; 2, &#65;&#x42; &quot;q&quot; &apos;s&apos; &unknown; &amp</p>\n");
-        assert_eq!(words(&nodes[0]), "1 < 2 && 3 > 2, AB \"q\" 's' &unknown; &amp");
+        assert_eq!(words(&nodes[0]), "1 < 2 && 3\u{A0}> 2, AB \"q\" 's' &unknown; &amp");
     }
 
     #[test]

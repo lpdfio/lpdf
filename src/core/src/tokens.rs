@@ -152,6 +152,29 @@ pub enum FontDef {
     Ref(String),
 }
 
+/// Whether `c` is a no-break space: U+00A0, or the narrow U+202F that French writes in a number (`1 234,50 €`). A
+/// text keeps one where its other white space collapses, no line breaks at one, and a font with no glyph for one
+/// draws its space instead.
+pub(crate) fn is_no_break_space(c: char) -> bool {
+    matches!(c, '\u{A0}' | '\u{202F}')
+}
+
+/// Whether `c` is white space that collapses in a text and that a line may break at: any but a no-break space.
+pub(crate) fn is_breaking_space(c: char) -> bool {
+    c.is_whitespace() && !is_no_break_space(c)
+}
+
+/// The words of `text` between its runs of breaking white space, as `str::split_whitespace` would cut them but with
+/// each no-break space kept in its word.
+pub(crate) fn words_of(text: &str) -> impl Iterator<Item = &str> {
+    text.split(is_breaking_space).filter(|word| !word.is_empty())
+}
+
+/// `text` with its runs of breaking white space as one space and none at its ends: how a text reads its words.
+pub(crate) fn collapse_spaces(text: &str) -> String {
+    words_of(text).collect::<Vec<_>>().join(" ")
+}
+
 /// Per-glyph advance widths for a custom font, in 1/1000 em units.
 /// Read from the font's own bytes when it is loaded, or supplied by the adapter, so the
 /// layout engine and the renderer measure custom-font text with the same advances.
@@ -182,7 +205,8 @@ impl FontWidths {
         widths
     }
 
-    /// Advance of `c` in 1/1000 em: its own, else the `ascii` entry, else `default`.
+    /// Advance of `c` in 1/1000 em: its own, else the space's for a no-break space, else the `ascii` entry, else
+    /// `default`.
     pub fn advance(&self, c: char) -> u16 {
         match self.latin.get(c as usize) {
             Some(&advance) => advance,
@@ -190,10 +214,14 @@ impl FontWidths {
         }
     }
 
-    /// `advance` without the table.
+    /// `advance` without the table. A no-break space the font has no glyph for is drawn as its space, so it has the
+    /// space's advance.
     fn lookup(&self, c: char) -> u16 {
         if let Some(&advance) = self.advances.get(&c) {
             return advance;
+        }
+        if is_no_break_space(c) {
+            return self.lookup(' ');
         }
         let cp = c as u32;
         if (32..=126).contains(&cp) {

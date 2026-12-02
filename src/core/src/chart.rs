@@ -17,7 +17,7 @@ use crate::render::{
     PolylinePaint, RenderBars, RenderBox, RenderCanvasRect, RenderLine, RenderNode, RenderPolylines, RenderSectors,
     RenderText,
 };
-use crate::tokens::Tokens;
+use crate::tokens::{words_of, Tokens};
 
 /// The most categories a chart holds, counted after the data is bound.
 pub(crate) const MAX_CATEGORIES: usize = 10_000;
@@ -791,10 +791,10 @@ impl Type<'_> {
     }
 
     /// `text` wrapped at spaces into lines no wider than `width`, `lines` at most: the last one that holds what is
-    /// left ends in an ellipsis, and so does a word wider than a whole line.
+    /// left ends in an ellipsis, and so does a word wider than a whole line. A no-break space stays in its word.
     fn wrapped(&self, text: &str, width: f32, lines: usize) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        let mut words = text.split_whitespace().peekable();
+        let mut words = words_of(text).peekable();
         while let Some(word) = words.next() {
             let mut line = word.to_string();
             while let Some(next) = words.peek() {

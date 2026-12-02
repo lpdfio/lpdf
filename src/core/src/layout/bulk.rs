@@ -19,6 +19,7 @@ use super::{
     PageCaptures, RowHeights, TableGrid,
 };
 use crate::data::BulkRecords;
+use crate::tokens::{is_breaking_space, words_of};
 
 /// How many records are bound at a time as a page looks for where it ends.
 const BATCH: usize = 64;
@@ -391,10 +392,10 @@ fn shape(node: &Node, key: &mut Vec<u32>) -> bool {
     let one_line = node.max_lines == Some(1) || match (node.text_runs.as_slice(), node.width_constraint) {
         // A number, which a marker holds on one line while it is narrower than the marker.
         ([run], Some(width)) => {
-            !run.text.contains(char::is_whitespace) && text_width(&node.font, &run.text, node.font_size) <= width - 1.0
+            !run.text.contains(is_breaking_space) && text_width(&node.font, &run.text, node.font_size) <= width - 1.0
         }
         _ => false,
     };
-    key.push(u32::from(node.text_runs.iter().any(|run| run.text.split_whitespace().next().is_some())));
+    key.push(u32::from(node.text_runs.iter().any(|run| words_of(&run.text).next().is_some())));
     one_line
 }

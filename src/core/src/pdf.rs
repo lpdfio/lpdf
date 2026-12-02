@@ -57,7 +57,7 @@ use crate::raster::{self, Raster};
 use crate::ruling::{Drawing, Run};
 use crate::svg;
 use crate::tagging::{Kid, Kind, LinkMark, Marks};
-use crate::tokens::{spot_paint, FontDef, Gradient, GradientKind, Paints, Spot, GRADIENT_PREFIX, is_cmyk};
+use crate::tokens::{spot_paint, FontDef, Gradient, GradientKind, Paints, Spot, GRADIENT_PREFIX, is_cmyk, is_no_break_space};
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
@@ -831,7 +831,7 @@ impl FaceAdvances {
     fn new(face: &Face, used_chars: &HashSet<char>) -> Self {
         let advance = |gid| face.glyph_hor_advance(gid).unwrap_or(0);
         let advances = used_chars.iter()
-            .filter_map(|&c| face.glyph_index(c).map(|gid| (c, advance(gid))))
+            .filter_map(|&c| glyph_of(face, c).map(|gid| (c, advance(gid))))
             .collect();
         FaceAdvances {
             units_per_em: face.units_per_em() as f32,
@@ -1280,9 +1280,11 @@ fn sign_encoding_width(base_name: &str, code: u8) -> f32 {
     f32::from(advance.unwrap_or(0))
 }
 
-/// The ASCII character a built-in font draws for a character it has no glyph for, where one looks much like it: the
-/// lines and corners of a drawn box, arrows, primes, the minus sign and the wide spaces. An embedded font draws
-/// the characters as they are.
+/// The character a built-in font draws for a character it has no glyph for, where one looks much like it: the
+/// lines and corners of a drawn box, arrows, primes, the minus sign and the wide spaces, each as an ASCII character,
+/// and the narrow no-break space as the no-break space, whose code draws the font's space glyph. Not as the space
+/// itself: `Tw` would widen it in a justified line, which a no-break space keeps inside a word. An embedded font
+/// draws the characters as they are.
 pub(crate) fn look_alike(c: char) -> Option<char> {
     Some(match c {
         // Box drawing: a straight line is - or |, and a corner, a tee or a cross is +.
@@ -1304,7 +1306,8 @@ pub(crate) fn look_alike(c: char) -> Option<char> {
         '\u{2032}' => '\'',
         '\u{2033}' => '"',
         '\u{2010}' | '\u{2011}' | '\u{2012}' | '\u{2212}' => '-',
-        '\u{2002}'..='\u{200A}' | '\u{202F}' | '\u{205F}' | '\u{3000}' => ' ',
+        '\u{2002}'..='\u{200A}' | '\u{205F}' | '\u{3000}' => ' ',
+        '\u{202F}' => '\u{A0}',
         _ => return None,
     })
 }
@@ -1511,6 +1514,12 @@ fn resolve_font_kind(
     }
 }
 
+/// The glyph `face` draws `c` with: its own, or for a no-break space the face has none for, the space's, so it prints
+/// and a PDF/A, PDF/UA or PDF/X file doesn't refuse it as a missing glyph. `None` when the face has neither.
+fn glyph_of(face: &Face, c: char) -> Option<ttf_parser::GlyphId> {
+    face.glyph_index(c).or_else(|| if is_no_break_space(c) { face.glyph_index(' ') } else { None })
+}
+
 /// A built-in font that draws the comparison signs when the document uses one in it, so that a document with
 /// none writes the font as it always did.
 fn builtin_font(base_name: &'static str, used_chars: &HashSet<char>) -> PreparedFontKind {
@@ -1541,7 +1550,7 @@ fn prepare_truetype_font(bytes: &[u8], used_chars: &HashSet<char>) -> PreparedFo
 
     // Map every used character to its original glyph ID.
     let mut char_gid_orig: Vec<(char, u16)> = used_chars.iter()
-        .filter_map(|&c| face.glyph_index(c).map(|g| (c, g.0)))
+        .filter_map(|&c| glyph_of(&face, c).map(|g| (c, g.0)))
         .collect();
     // Sort by codepoint so GlyphRemapper assigns new GIDs deterministically
     // regardless of HashSet iteration order (which is randomised per process).
@@ -6372,6 +6381,38 @@ mod tests {
         let page = page_and_groups(&pdf).0;
         assert!(page.contains("(on be breaks with to width footers) Tj"), "{page}");
         assert_eq!(arrays(&operators(&page)), 0, "{page}");
+    }
+
+    #[test]
+    fn a_narrow_no_break_space_in_a_built_in_font_is_drawn_as_the_no_break_space() {
+        // WinAnsiEncoding draws the font's space at 0xA0, the code of U+00A0. U+202F, which it has no code for, takes
+        // that code too, not the space's 32, which `Tw` would widen inside a word of a justified line.
+        let narrow = render_layout("<text>1&#8239;234</text>");
+        assert!(page_and_groups(&narrow).0.contains("<31A0323334> Tj"), "{}", page_and_groups(&narrow).0);
+        assert!(narrow == render_layout("<text>1&#160;234</text>"), "drawn and measured as U+00A0");
+    }
+
+    /// The characters a `Tj` operand in a built-in font shows, each byte as the Latin-1 character of its code: a hex
+    /// string's, or a literal string's, which holds no escape in the texts here.
+    fn shown(operand: &str) -> String {
+        match operand.strip_prefix('<').and_then(|hex| hex.strip_suffix('>')) {
+            Some(hex) => (0..hex.len()).step_by(2)
+                .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).map_or('?', char::from))
+                .collect(),
+            None => operand.trim_start_matches('(').trim_end_matches(')').to_string(),
+        }
+    }
+
+    #[test]
+    fn a_no_break_space_in_a_justified_line_in_a_built_in_font_is_not_widened() {
+        // `Tw` widens code 32 only, and both no-break spaces are drawn with 0xA0, inside the words they join.
+        let body = PARAGRAPH.replacen("with to", "with&#8239;to", 1).replacen("as line", "as&#160;line", 1);
+        let pdf = render_layout(&format!(r#"<column width="200pt"><text align="justify">{body}</text></column>"#));
+        let page = page_and_groups(&pdf).0;
+        assert!(word_spacings(&operators(&page)).len() > 1, "the paragraph has justified lines: {page}");
+        let drawn: Vec<String> = page.lines().filter_map(|line| line.strip_suffix(" Tj")).map(shown).collect();
+        assert!(drawn.iter().any(|line| line.contains("with\u{A0}to")), "{drawn:?}");
+        assert!(drawn.iter().any(|line| line.contains("as\u{A0}line")), "{drawn:?}");
     }
 
     #[test]

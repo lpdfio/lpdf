@@ -55,7 +55,7 @@ use rests::{Reached, Rest, Waiting};
 use bulk::{Bulk, Take};
 use crate::page_scope::{chrome_in_budget, page_scope_indices};
 use crate::render::{RenderAnchor, RenderBarcode, RenderBox, RenderCanvasClip, RenderCanvasLayer, RenderField, RenderFootnoteMark, RenderImage, RenderLine, RenderLink, RenderNode, RenderPage, RenderText, RenderedBarcodeKind, Tag, TagKind};
-use crate::tokens::{parse_number, split_unit, FontWidths, LENGTH_UNITS};
+use crate::tokens::{collapse_spaces, parse_number, split_unit, words_of, FontWidths, LENGTH_UNITS};
 use crate::barcode;
 use crate::canvas;
 use crate::page_numbers::{self, PageTokens, SectionNumbers};
@@ -998,7 +998,7 @@ fn text_words(node: &Node) -> String {
         if i > 0 && run.leading_space { out.push(' '); }
         out.push_str(&run.text);
     }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
+    collapse_spaces(&out)
 }
 
 /// Let every text with a `capture` below `node` say its words, whole. A text that splits across pages keeps
@@ -3058,7 +3058,7 @@ fn wrap_text_split(node: &Node, avail_w: f32) -> Vec<Vec<SplitAtom>> {
                 pending_leading = false;
             }
         } else {
-            for (j, word) in run.text.split_whitespace().enumerate() {
+            for (j, word) in words_of(&run.text).enumerate() {
                 atoms.push(SplitAtom {
                     text: word.to_string(),
                     font_override: None,
@@ -5019,7 +5019,7 @@ fn measure_natural_w(node: &Node) -> f32 {
                     first = false;
                     continue;
                 }
-                for (j, word) in run.text.split_whitespace().enumerate() {
+                for (j, word) in words_of(&run.text).enumerate() {
                     if !first || j > 0 { total += space; }
                     total += metrics.text_width(word, size);
                     first = false;
@@ -5080,7 +5080,7 @@ fn text_min_w(node: &Node) -> f32 {
         if is_span && !node.flow_runs && node.pre_tab == 0 {
             widest = widest.max(metrics.text_width(&run.text, size) + room_after(run, metrics, size));
         } else {
-            for word in run.text.split_whitespace() {
+            for word in words_of(&run.text) {
                 widest = widest.max(metrics.text_width(word, size));
             }
         }
@@ -5293,7 +5293,7 @@ fn layout_text_fit(node: &Node, x: f32, y: f32, avail_w: f32, fit: &TextFit) -> 
                 space_before = false;
             }
         } else {
-            for (j, word) in run.text.split_whitespace().enumerate() {
+            for (j, word) in words_of(&run.text).enumerate() {
                 if j > 0 { space_before = true; }
                 atoms.push(Atom {
                     text: Cow::Borrowed(word), font, color, span: None, sup: false, space_before, join: Join::No,
@@ -5886,7 +5886,7 @@ fn text_natural_w(node: &Node) -> f32 {
                 total += metrics.text_width(&run.text, font_size) + room_after(run, metrics, font_size);
             }
         } else {
-            for (j, word) in run.text.split_whitespace().enumerate() {
+            for (j, word) in words_of(&run.text).enumerate() {
                 if j > 0 { pending_space = true; }
                 if pending_space { total += space_w; pending_space = false; }
                 total += metrics.text_width(word, font_size);

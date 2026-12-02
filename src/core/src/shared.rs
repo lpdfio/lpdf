@@ -26,7 +26,8 @@ pub(crate) fn finish_file(bytes: Vec<u8>, encryption: Option<&EncryptConfig>, li
 
 /// Extract the advance width of every character the font maps from raw TrueType/OpenType
 /// font bytes, normalised to 1/1000 em units. A character the font does not map gets the
-/// advance of glyph 0 (.notdef), which is the glyph the encoder writes for it.
+/// advance of glyph 0 (.notdef), which is the glyph the encoder writes for it, but for a
+/// no-break space, which is drawn and measured as the space (`FontWidths::advance`).
 /// Returns `None` if the font cannot be parsed (WOFF/WOFF2, corrupt data, etc.).
 pub(crate) fn extract_font_widths(bytes: &[u8]) -> Option<super::tokens::FontWidths> {
     let face = ttf_parser::Face::parse(bytes, 0).ok()?;

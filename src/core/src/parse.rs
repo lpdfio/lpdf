@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use crate::tokens::{
-    parse_factor, parse_length, parse_number, parse_opacity, split_unit, FontDef, FontWidths, Gradient, GradientSpec, Paints, Spot, Tokens, LENGTH_UNITS,
+    collapse_spaces, is_breaking_space, parse_factor, parse_length, parse_number, parse_opacity, split_unit, FontDef,
+    FontWidths, Gradient, GradientSpec, Paints, Spot, Tokens, LENGTH_UNITS,
 };
 use crate::canvas;
 use crate::markdown;
@@ -2900,18 +2901,19 @@ pub(crate) fn parse_node(
 }
 
 /// The plain run for a stretch of text between spans. A space leads it where the stretch starts with whitespace
-/// or the text before it ended with some, and `prev_ended_space` is left for the run after it.
+/// or the text before it ended with some, and `prev_ended_space` is left for the run after it. A no-break space is
+/// not such whitespace: it stays in the word it is next to (`collapse_spaces`).
 fn push_plain_run(runs: &mut Vec<TextRun>, raw: &str, prev_ended_space: &mut bool) {
-    let words: Vec<&str> = raw.split_whitespace().collect();
-    if !words.is_empty() {
+    let text = collapse_spaces(raw);
+    if !text.is_empty() {
         runs.push(TextRun {
-            text: words.join(" "),
-            leading_space: raw.starts_with(char::is_whitespace) || *prev_ended_space,
+            text,
+            leading_space: raw.starts_with(is_breaking_space) || *prev_ended_space,
             font: None, color: None, href: None,
             underline: false, strike: false, bold: false, background: None, footnote: None, reference: None,
         });
     }
-    *prev_ended_space = raw.ends_with(char::is_whitespace);
+    *prev_ended_space = raw.ends_with(is_breaking_space);
 }
 
 /// The anchor of a footnote: a run without words of its own that carries the note. It is numbered when the page
@@ -3053,12 +3055,12 @@ fn read_runs(runs: &mut Vec<TextRun>, elem: &roxmltree::Node, tokens: &Tokens) -
         }
         if name == "span" {
             let raw_span = span_words(&child)?;
-            let span_text = raw_span.split_whitespace().collect::<Vec<_>>().join(" ");
+            let span_text = collapse_spaces(&raw_span);
             if !span_text.is_empty() {
                 let reference = span_reference(&child, &span_text)?;
                 runs.push(TextRun {
                     text: span_text,
-                    leading_space: raw_span.starts_with(char::is_whitespace) || prev_ended_space,
+                    leading_space: raw_span.starts_with(is_breaking_space) || prev_ended_space,
                     font:  child.attribute("font").map(|s| s.to_string()),
                     color: if let Some(v) = child.attribute("color") {
                         Some(tokens.resolve_color(v)?)
@@ -3074,15 +3076,15 @@ fn read_runs(runs: &mut Vec<TextRun>, elem: &roxmltree::Node, tokens: &Tokens) -
                     reference,
                 });
             }
-            prev_ended_space = raw_span.ends_with(char::is_whitespace);
+            prev_ended_space = raw_span.ends_with(is_breaking_space);
         } else if name == "code-span" {
             let raw_span = span_words(&child)?;
-            let span_text = raw_span.split_whitespace().collect::<Vec<_>>().join(" ");
+            let span_text = collapse_spaces(&raw_span);
             if !span_text.is_empty() {
-                let leading_space = raw_span.starts_with(char::is_whitespace) || prev_ended_space;
+                let leading_space = raw_span.starts_with(is_breaking_space) || prev_ended_space;
                 runs.push(code_span_run(&child, span_text, leading_space, tokens)?);
             }
-            prev_ended_space = raw_span.ends_with(char::is_whitespace);
+            prev_ended_space = raw_span.ends_with(is_breaking_space);
         } else {
             let mut words = Vec::new();
             read_runs(&mut words, &child, tokens)?;
@@ -3176,13 +3178,13 @@ fn read_tree_runs(runs: &mut Vec<TextRun>, json: &serde_json::Value, tokens: &To
             continue;
         }
         let raw_span = tree_span_words(child, kind)?;
-        let span_text = raw_span.split_whitespace().collect::<Vec<_>>().join(" ");
-        let leading_space = raw_span.starts_with(char::is_whitespace) || prev_ended_space;
+        let span_text = collapse_spaces(&raw_span);
+        let leading_space = raw_span.starts_with(is_breaking_space) || prev_ended_space;
         if kind == "code-span" {
             if !span_text.is_empty() {
                 runs.push(code_span_run(&JsonAttrs(child), span_text, leading_space, tokens)?);
             }
-            prev_ended_space = raw_span.ends_with(char::is_whitespace);
+            prev_ended_space = raw_span.ends_with(is_breaking_space);
             continue;
         }
         if !span_text.is_empty() {
@@ -3206,7 +3208,7 @@ fn read_tree_runs(runs: &mut Vec<TextRun>, json: &serde_json::Value, tokens: &To
                 reference,
             });
         }
-        prev_ended_space = raw_span.ends_with(char::is_whitespace);
+        prev_ended_space = raw_span.ends_with(is_breaking_space);
     }
     if !text.is_empty() {
         push_plain_run(runs, &text, &mut prev_ended_space);
