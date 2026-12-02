@@ -93,6 +93,22 @@ fn a_bulk_table_lays_out_the_pages_of_its_rows_expanded() {
 }
 
 #[test]
+fn a_bulk_grid_tells_a_text_of_a_lone_no_break_space_from_an_empty_one() {
+    // A no-break space is a word that is drawn, a line high, where an empty text takes no room, so records that differ
+    // only there are cells of different heights.
+    let grid = r#"<grid cols="1" gap="2pt" bulk="true">
+        <column data-source="entries">
+            <text data-value="date" max-lines="1">-</text>
+            <text data-value="mark" max-lines="1">-</text>
+        </column>
+    </grid>"#;
+    let entries: Vec<Value> = (0..900)
+        .map(|i| json!({ "date": format!("2026-01-{:02}", i % 28 + 1), "mark": if i % 3 == 0 { "\u{A0}" } else { "" } }))
+        .collect();
+    same_pages("a lone no-break space", "", &format!("{TITLE}{grid}"), &json!({ "entries": entries }));
+}
+
+#[test]
 fn a_bulk_table_without_a_header_row_lays_out_the_pages_of_its_rows_expanded() {
     let table = r#"<table cols="1fr 1fr" bulk="true">
         <tr data-source="entries">
