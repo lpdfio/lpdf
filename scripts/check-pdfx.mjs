@@ -161,6 +161,7 @@ function checkFile(pdf) {
 
 const files = readdirSync(folder).filter((name) => name.endsWith('.pdf')).sort();
 expect(files.length > 0, `no PDF in ${folder}`);
+expect(files.includes('pdfx-4-linearized.pdf'), `no pdfx-4-linearized.pdf in ${folder}, so no linearized PDF/X file was checked`);
 const pages = files.reduce((count, name) => count + checkFile(path.join(folder, name)), 0);
 
 if (failures.length > 0) {
