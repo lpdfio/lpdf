@@ -87,6 +87,108 @@ impl ChartKind {
     }
 }
 
+/// The kinds that write text: every kind but a sparkline, which draws its line alone.
+const WITH_TEXT: &[ChartKind] = &[ChartKind::Bar, ChartKind::Line, ChartKind::Area, ChartKind::Pie, ChartKind::Donut];
+/// The kinds with a value axis, whose steps and value labels are numbers written with the chart's marks, prefix and
+/// suffix. A pie and a donut write only shares, with the decimal mark alone (`share_text`).
+const WITH_AXIS: &[ChartKind] = &[ChartKind::Bar, ChartKind::Line, ChartKind::Area];
+
+/// The attributes of a `<chart>` that only some kinds use, and the kinds that use each. Any other kind refuses it,
+/// since there it would do nothing. An attribute not listed is used by every kind.
+const USED_BY: &[(&str, &[ChartKind])] = &[
+    ("direction", &[ChartKind::Bar]),
+    ("stacked", &[ChartKind::Bar, ChartKind::Area]),
+    ("prefix", WITH_AXIS),
+    ("suffix", WITH_AXIS),
+    ("decimals", WITH_TEXT),
+    ("min", &[ChartKind::Bar, ChartKind::Line, ChartKind::Area, ChartKind::Sparkline]),
+    ("max", &[ChartKind::Bar, ChartKind::Line, ChartKind::Area, ChartKind::Sparkline]),
+    ("thousands-mark", WITH_AXIS),
+    ("decimal-mark", WITH_TEXT),
+    ("gap", WITH_TEXT),
+    ("bar-gap", &[ChartKind::Bar]),
+    ("category-gap", &[ChartKind::Bar]),
+    ("legend", WITH_TEXT),
+    ("value-labels", WITH_AXIS),
+    ("stroke-width", &[ChartKind::Line, ChartKind::Area, ChartKind::Sparkline]),
+    ("hole", &[ChartKind::Donut]),
+    ("hole-text", &[ChartKind::Donut]),
+    ("data-hole-text", &[ChartKind::Donut]),
+    ("font", WITH_TEXT),
+    ("font-size", WITH_TEXT),
+];
+
+/// The attributes of a `<category>` that only some kinds use: a label is written beside the axis or in the legend of
+/// a pie or a donut, and a color colors a slice, or the bar of a bar chart of one series (`check_category_color`).
+const CATEGORY_USED_BY: &[(&str, &[ChartKind])] = &[
+    ("label", WITH_TEXT),
+    ("data-label", WITH_TEXT),
+    ("color", &[ChartKind::Bar, ChartKind::Pie, ChartKind::Donut]),
+    ("data-color", &[ChartKind::Bar, ChartKind::Pie, ChartKind::Donut]),
+];
+
+/// What an error says a category's color is for.
+const CATEGORY_COLOR_IS_FOR: &str = "a pie or a donut chart, or a bar chart of one series";
+
+/// How an error names the kinds an attribute is for: `a bar or an area chart`, `a line or an area chart, or a
+/// sparkline`.
+fn kinds_named(kinds: &[ChartKind]) -> String {
+    let charts: Vec<&str> = kinds
+        .iter()
+        .filter_map(|kind| match kind {
+            ChartKind::Bar => Some("a bar"),
+            ChartKind::Line => Some("a line"),
+            ChartKind::Area => Some("an area"),
+            ChartKind::Pie => Some("a pie"),
+            ChartKind::Donut => Some("a donut"),
+            ChartKind::Sparkline => None,
+        })
+        .collect();
+    let charts = match charts.as_slice() {
+        [] => String::new(),
+        [one] => format!("{one} chart"),
+        [rest @ .., last] => format!("{} or {last} chart", rest.join(", ")),
+    };
+    match (charts.is_empty(), kinds.contains(&ChartKind::Sparkline)) {
+        (_, false) => charts,
+        (true, true) => ChartKind::Sparkline.named().to_string(),
+        (false, true) => format!("{charts}, or {}", ChartKind::Sparkline.named()),
+    }
+}
+
+/// The kinds `table` says use `name`, or `None` when every kind does.
+fn used_by(table: &[(&str, &'static [ChartKind])], name: &str) -> Option<&'static [ChartKind]> {
+    table.iter().find(|(attr, _)| *attr == name).map(|(_, kinds)| *kinds)
+}
+
+/// Whether a chart of `kind` uses its attribute `name`.
+fn uses(kind: ChartKind, name: &str) -> bool {
+    used_by(USED_BY, name).is_none_or(|kinds| kinds.contains(&kind))
+}
+
+/// Refuse an attribute of a `<chart>` that its kind doesn't use.
+fn check_used(kind: ChartKind, name: &str) -> Result<(), String> {
+    match used_by(USED_BY, name) {
+        Some(kinds) if !kinds.contains(&kind) => {
+            Err(format!("{name} is for {}, and this is {}", kinds_named(kinds), kind.named()))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Refuse an attribute a `<category>` is written with that a chart of its kind doesn't use: a color but in a bar
+/// chart, a pie or a donut, and a label in a sparkline. A bar chart's categories are checked again once its series
+/// are known (`check_category_color`).
+pub(crate) fn check_category_attr(spec: &ChartSpec, name: &str) -> Result<(), String> {
+    match used_by(CATEGORY_USED_BY, name) {
+        Some(kinds) if !kinds.contains(&spec.kind) => {
+            let is_for = if name.ends_with("color") { CATEGORY_COLOR_IS_FOR.to_string() } else { kinds_named(kinds) };
+            Err(format!("{name} on a category is for {is_for}, and this is {}", spec.kind.named()))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Where the legend goes: `legend`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Legend {
@@ -171,8 +273,10 @@ pub struct ChartSpec {
 /// are read (`fold_values`), so a chart of many categories keeps numbers and not a node for each value.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ChartPart {
-    pub label:  String,
-    pub values: Option<Vec<Option<Number>>>,
+    pub label:      String,
+    pub values:     Option<Vec<Option<Number>>>,
+    /// The path `data-color` read a category's color from, which an error names when the chart can't use the color.
+    pub color_path: Option<String>,
 }
 
 impl ChartSpec {
@@ -222,16 +326,8 @@ pub(crate) fn read_spec(a: &impl Attrs, tokens: &Tokens) -> Result<ChartSpec, St
         data:         None,
     };
     for (name, v) in a.each() {
+        check_used(kind, name)?;
         match name {
-            "direction" if kind != ChartKind::Bar => {
-                return Err(format!("direction is for a bar chart, and this is {}", kind.named()));
-            }
-            "stacked" if !matches!(kind, ChartKind::Bar | ChartKind::Area) => {
-                return Err(format!("stacked is for a bar or an area chart, and this is {}", kind.named()));
-            }
-            "hole" | "hole-text" | "data-hole-text" if kind != ChartKind::Donut => {
-                return Err(format!("{name} is for a donut chart, and this is {}", kind.named()));
-            }
             "hole"           => spec.hole = read_hole(v)?,
             "hole-text"      => spec.hole_text = Some(v.to_string()),
             "direction" => spec.horizontal = match v {
@@ -263,7 +359,8 @@ pub(crate) fn read_spec(a: &impl Attrs, tokens: &Tokens) -> Result<ChartSpec, St
             _ => {}
         }
     }
-    if spec.marks.thousands == Some(spec.marks.decimal) {
+    // A pie and a donut group no digits, as a share is 100 at most, so their decimal mark can be the comma.
+    if uses(kind, "thousands-mark") && spec.marks.thousands == Some(spec.marks.decimal) {
         return Err(format!(
             "thousands-mark and decimal-mark are both '{}', which would make 1234.5 unreadable: give them two characters",
             spec.marks.decimal
@@ -406,7 +503,10 @@ pub(crate) fn fold_values(category: &mut Node) -> Result<(), String> {
     category.children = Vec::new();
     match category.detail.as_deref_mut() {
         Some(Detail::ChartPart(part)) => part.values = Some(values),
-        _ => category.detail = Some(Box::new(Detail::ChartPart(ChartPart { label: String::new(), values: Some(values) }))),
+        _ => {
+            let part = ChartPart { values: Some(values), ..ChartPart::default() };
+            category.detail = Some(Box::new(Detail::ChartPart(part)));
+        }
     }
     Ok(())
 }
@@ -421,6 +521,7 @@ pub(crate) fn spec_of(node: &Node) -> Option<&ChartSpec> {
 
 /// The series and categories of a `<chart>` node, read from its children: what `lower` keeps.
 fn read_data(node: &Node) -> Result<ChartData, String> {
+    let spec = spec_of(node).ok_or("a chart without its attributes")?;
     let mut data = ChartData::default();
     for child in &node.children {
         let label = part(child).map(|part| part.label.clone()).unwrap_or_default();
@@ -431,14 +532,52 @@ fn read_data(node: &Node) -> Result<ChartData, String> {
                     Some(values) => values,
                     None => values_of(child)?,
                 };
-                data.categories.push(Category { label, color: child.color.clone(), values });
+                let category = Category { label, color: child.color.clone(), values };
+                // The series come first, so they are all known here. A color the data gave is named by its path.
+                if let Some(path) = part(child).and_then(|part| part.color_path.as_deref()) {
+                    let attr = format!("data-color=\"{path}\"");
+                    check_category_color(spec, data.series.len(), &category, data.categories.len(), &attr)?;
+                }
+                data.categories.push(category);
             }
             _ => {}
         }
     }
-    let spec = spec_of(node).ok_or("a chart without its attributes")?;
     check(spec, &data)?;
     Ok(data)
+}
+
+/// Keep on a `<category>` the path its color was read from, once `data-color` has set it.
+pub(crate) fn color_from_data(category: &mut Node, path: &str) {
+    if category.kind != NodeKind::ChartCategory {
+        return;
+    }
+    match category.detail.as_deref_mut() {
+        Some(Detail::ChartPart(part)) => part.color_path = Some(path.to_owned()),
+        _ => {
+            let part = ChartPart { color_path: Some(path.to_owned()), ..ChartPart::default() };
+            category.detail = Some(Box::new(Detail::ChartPart(part)));
+        }
+    }
+}
+
+/// Refuse the color of a category where the chart doesn't use it: in a bar chart of two series or more, whose bars
+/// take the colors of their series, and on a kind whose categories take no color, which `check_category_attr`
+/// refuses where it is written. `series` is the count of the chart's `<series>`, and `attr` names the attribute
+/// the color came from.
+fn check_category_color(
+    spec: &ChartSpec, series: usize, category: &Category, index: usize, attr: &str,
+) -> Result<(), String> {
+    if category.color.is_none() {
+        return Ok(());
+    }
+    let this = match spec.kind {
+        ChartKind::Pie | ChartKind::Donut => return Ok(()),
+        ChartKind::Bar if series <= 1 => return Ok(()),
+        ChartKind::Bar => format!("a bar chart of {series} series"),
+        kind => kind.named().to_string(),
+    };
+    Err(format!("{attr} on {} is for {CATEGORY_COLOR_IS_FOR}, and this is {this}", category_name(category, index)))
 }
 
 /// Read the series and categories of a `<chart>` node into its spec, and drop its children: what the layout draws.
@@ -486,6 +625,7 @@ pub(crate) fn check(spec: &ChartSpec, data: &ChartData) -> Result<(), String> {
                 category_name(category, index), category.values.len(), if category.values.len() == 1 { "" } else { "s" },
             ));
         }
+        check_category_color(spec, data.series.len(), category, index, "color")?;
         if let Some(number) = category.values.iter().flatten().find(|number| number.value.abs() > MAX_VALUE) {
             return Err(format!(
                 "{} has the value {}, and {}", category_name(category, index), shown(number.value), past_the_limit(),

@@ -376,16 +376,49 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 - A line's axis doesn't cross zero where its values don't, and `min="0"` brings it down to zero. A sparkline spans its values, or `min` and `max` past them.
 - An area is filled faded, so the gridlines and an area behind it show through, and its line is drawn over it. The lines are `1.5pt` wide, a sparkline's `1pt`, unless `stroke-width` sets them, and `0` draws none.
 - A sparkline's line is in the chart's own `color`, else the palette's first color.
-- A pie or a donut draws a slice for each category, in order from the top, clockwise, as wide as its share of the whole, in the largest circle its plot holds, centered in it. The legend is at the right unless `legend` places it, and `none` drops it: each entry is a slice's color, its label and its share as a percent, a whole number unless `decimals` sets them, written with `decimal-mark`. `prefix` and `suffix` are not written around a share. A zero or missing value draws no slice, and a missing value has no share.
+- A pie or a donut draws a slice for each category, in order from the top,
+  clockwise, as wide as its share of the whole, in the largest circle its
+  plot holds, centered in it. The legend is at the right unless `legend`
+  places it, and `none` drops it: each entry is a slice's color, its label
+  and its share as a percent, a whole number unless `decimals` sets them,
+  written with `decimal-mark`. A zero or missing value draws no slice, and a
+  missing value has no share.
 - A donut's `hole` is from `0.1` to `0.9` of its size, `0.6` by default. `hole-text`, or `data-hole-text` from the data, is written as given in the middle of the hole, which the engine never adds up for, wrapped at spaces onto three lines at most and ending in an ellipsis where it is still too wide; a hole too small for a line of text holds none.
 - A chart takes its box in the flow, never splits across pages, and moves whole to the next page when it doesn't fit. It is a leaf: no `padding`, `background` or `border`, and no title, which a `<text>` above it is. A chart can't be in a layer.
 - Without `color`, the series, or the categories of a pie or a donut, take the palette's colors in order, starting over past the eighth.
 - A legend at the bottom or the top takes half the chart's height at most, and one at the right its height and a third of its width: the entries that don't fit give way to an ellipsis.
 - With `value-labels`, a stacked chart writes the total of each stack. A
-  sparkline writes none. A value label is written with `decimals`, from 0
-  to 6, else with the decimals the value was written with, and rounds half
-  up: `72.25` with one decimal is `72.3`.
-- Refused, with an error that names it: a value that is not a plain number (`'41,200' is not a plain number`), a category with more or fewer values than the chart has series, a negative value in a stacked chart, a pie or a donut, values that add up to zero in a pie or a donut, a value, a stack's total, `min` or `max` past 1,000,000,000,000,000 either side of zero, a value of more than one number from code, `thousands-mark` and `decimal-mark` the same, a `<series>`, `<category>` or `<value>` outside its chart or category, a `<series>` after a category, `direction` on any kind but `bar` (`direction is for a bar chart, and this is a line chart`), `stacked` on any kind but `bar` and `area`, a `<series>` in a pie, a donut or a sparkline, `hole`, `hole-text` and `data-hole-text` on any kind but `donut`, a `hole` outside `0.1` to `0.9`, and a negative `stroke-width`.
+  value label is written with `decimals`, from 0 to 6, else with the
+  decimals the value was written with, and rounds half up: `72.25` with
+  one decimal is `72.3`.
+- Each kind takes the attributes it uses and refuses the others, which
+  would change nothing on it: `direction`, `bar-gap` and `category-gap` on
+  a bar chart; `stacked` on a bar and an area chart; `prefix`, `suffix`,
+  `thousands-mark` and `value-labels` on a bar, a line and an area chart,
+  since a pie or a donut writes only shares; `decimals`, `decimal-mark`,
+  `legend`, `gap`, `font` and `font-size` on every kind but a sparkline,
+  which has no text; `min` and `max` on every kind but a pie and a donut;
+  `stroke-width` on a line, an area and a sparkline; and `hole`,
+  `hole-text` and `data-hole-text` on a donut. `type`, `width`, `height`,
+  `color`, `alt`, `data-source`, `data-if` and `data-if-not` go on every
+  kind. A category's `label` and `data-label` go on every kind but a
+  sparkline, and its `color` and `data-color` on a pie, a donut and a bar
+  chart of one series. [Chart, which kind takes
+  which](https://lpdf.io/docs/doc/layout/chart/#which-kind-takes-which).
+- Refused, with an error that names it: a value that is not a plain number
+  (`'41,200' is not a plain number`), a category with more or fewer values
+  than the chart has series, a negative value in a stacked chart, a pie or a
+  donut, values that add up to zero in a pie or a donut, a value, a stack's
+  total, `min` or `max` past 1,000,000,000,000,000 either side of zero, a
+  value of more than one number from code, `thousands-mark` and
+  `decimal-mark` the same on a bar, a line or an area chart, a `<series>`,
+  `<category>` or `<value>` outside its chart or category, a `<series>`
+  after a category, an attribute of `<chart>` or `<category>` on a kind that
+  doesn't take it (above), naming it and the kind (`direction is for a bar
+  chart, and this is a line chart`), a category's `color` in a bar chart of
+  two series or more, from `data-color` too, which the error names with its
+  path, a `<series>` in a pie, a donut or a sparkline, a `hole` outside
+  `0.1` to `0.9`, and a negative `stroke-width`.
 - `null` or a missing key in the data, or an empty `<value/>`, is no value: no bar, and a break in a line, an area or a sparkline, where a value with no value next to it is a dot. In a stacked area it counts as zero.
 - A chart holds 10,000 categories and 100 series at most, after the data is bound. See [Render limits](#render-limits).
 

@@ -2857,7 +2857,7 @@ pub(crate) fn parse_node(
                     }
                 }
                 NodeKind::Chart | NodeKind::ChartCategory => {
-                    check_chart_child(&node, &child_node.kind, child.tag_name().name())
+                    check_chart_child(&node, &child_node, child.tag_name().name())
                         .map_err(|e| format!("<{tag}>{}: {e}", node_loc(elem)))?;
                 }
                 _ => {
@@ -4317,9 +4317,9 @@ fn chart_part_parent(kind: &NodeKind) -> Option<&'static str> {
 }
 
 /// Refuse a child of a `<chart>` or a `<category>` that is not one of its parts: series and categories in a chart,
-/// the series first, and values in a category.
-fn check_chart_child(parent: &ParsedNode, child: &NodeKind, child_tag: &str) -> Result<(), String> {
-    match (&parent.kind, child) {
+/// the series first, and values in a category. A category is refused an attribute its chart's kind doesn't use.
+fn check_chart_child(parent: &ParsedNode, child: &ParsedNode, child_tag: &str) -> Result<(), String> {
+    match (&parent.kind, &child.kind) {
         (NodeKind::Chart, NodeKind::ChartSeries) => {
             if let Some(Detail::Chart(spec)) = parent.detail.as_deref() {
                 crate::chart::check_series(spec)?;
@@ -4329,10 +4329,27 @@ fn check_chart_child(parent: &ParsedNode, child: &NodeKind, child_tag: &str) -> 
             }
             Ok(())
         }
-        (NodeKind::Chart, NodeKind::ChartCategory) | (NodeKind::ChartCategory, NodeKind::ChartValue) => Ok(()),
+        (NodeKind::Chart, NodeKind::ChartCategory) => {
+            if let Some(Detail::Chart(spec)) = parent.detail.as_deref() {
+                for name in category_attrs(child) {
+                    crate::chart::check_category_attr(spec, name)?;
+                }
+            }
+            Ok(())
+        }
+        (NodeKind::ChartCategory, NodeKind::ChartValue) => Ok(()),
         (NodeKind::Chart, _) => Err(format!("child <{child_tag}> is not allowed here — expected <series> or <category>")),
         _ => Err(format!("child <{child_tag}> is not allowed here — expected <value>")),
     }
+}
+
+/// The attributes a `<category>` is written with that not every kind of chart uses: its color and its label, and
+/// the data attributes that set them. An empty label is no label.
+fn category_attrs(category: &ParsedNode) -> impl Iterator<Item = &'static str> + '_ {
+    let color = category.color.is_some().then_some("color");
+    let label = (!parsed_part_label(category).is_empty()).then_some("label");
+    let bound = category.data_attrs.iter().flat_map(|d| d.bound.iter()).map(|(attr, _)| attr.data_attribute());
+    color.into_iter().chain(label).chain(bound)
 }
 
 /// Read the attributes of a `<chart>`: its spec, its height, which it needs, and its width and gap when it sets none,
@@ -4357,7 +4374,8 @@ fn apply_chart_part_attrs(node: &mut ParsedNode, a: &impl Attrs, tokens: &Tokens
         node.color = Some(tokens.resolve_color(color)?);
     }
     let label = a.get("label").unwrap_or_default().to_string();
-    node.detail = Some(Box::new(Detail::ChartPart(crate::chart::ChartPart { label, values: None })));
+    let part = crate::chart::ChartPart { label, ..crate::chart::ChartPart::default() };
+    node.detail = Some(Box::new(Detail::ChartPart(part)));
     Ok(())
 }
 
@@ -5272,7 +5290,7 @@ fn parse_tree_node_in(
                     }
                     NodeKind::Chart | NodeKind::ChartCategory => {
                         let child_type = child.get("type").and_then(|v| v.as_str()).unwrap_or("?");
-                        check_chart_child(&node, &child_node.kind, child_type).map_err(|e| format!("{type_str}: {e}"))?;
+                        check_chart_child(&node, &child_node, child_type).map_err(|e| format!("{type_str}: {e}"))?;
                     }
                     _ => {
                         if child_node.kind == NodeKind::ListItem {

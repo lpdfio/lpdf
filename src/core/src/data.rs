@@ -254,6 +254,9 @@ fn bind_attributes(
             Some(other) => return Err(bound_error(*attr, path, &format!("expected a string, found {}", json_type(other)))),
         };
         set_bound(node, *attr, value, resolvers).map_err(|problem| bound_error(*attr, path, &problem))?;
+        if *attr == BoundAttr::Color {
+            crate::chart::color_from_data(node, path);
+        }
     }
     Ok(())
 }
@@ -290,7 +293,7 @@ fn set_bound(node: &mut Node, attr: BoundAttr, value: &str, resolvers: &Resolver
         BoundAttr::Label => match node.detail.as_deref_mut() {
             Some(crate::parse::Detail::ChartPart(part)) => part.label = value.to_owned(),
             _ => {
-                let part = crate::chart::ChartPart { label: value.to_owned(), values: None };
+                let part = crate::chart::ChartPart { label: value.to_owned(), ..crate::chart::ChartPart::default() };
                 node.detail = Some(Box::new(crate::parse::Detail::ChartPart(part)));
             }
         },
@@ -644,8 +647,8 @@ fn bind_values(template: Node, items: &[Value], stack: &[&Value], bind: &Bind) -
     node.data_attrs = None;
     node.text_runs = Vec::new();
     node.detail = Some(Box::new(crate::parse::Detail::ChartPart(crate::chart::ChartPart {
-        label: String::new(),
         values: Some(numbers),
+        ..crate::chart::ChartPart::default()
     })));
     Ok(node)
 }
