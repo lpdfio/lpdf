@@ -1811,7 +1811,8 @@ fn draw_drawn(
             if t.word_gap > 0.0 && font.space_is_code_32() {
                 // Layout placed the line's words; the gap it worked out goes in at each space. In a built-in
                 // font that is the one-byte code 32, so the line stays one string with the gap in `Tw`. Layout
-                // splits words at any whitespace, so the spaces of a justified line are the gaps it counted.
+                // splits words at any whitespace but a no-break space, which a built-in font draws with code 0xA0
+                // (`look_alike`), so the spaces of a justified line are the gaps it counted.
                 content.set_word_spacing(t.word_gap);
                 content.show(Str(&encoded));
                 content.set_word_spacing(0.0);
