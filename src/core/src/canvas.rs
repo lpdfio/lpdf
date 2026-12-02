@@ -11,7 +11,7 @@ use std::rc::Rc;
 use crate::tokens::{parse_number, FontDef, Tokens};
 use crate::parse::{
     Node, Ocg, PageScope, Shadow, Shape, ShapeKind, TextDefaults,
-    parse_measurement, parse_shadow, parse_signed_measurement, parse_page_scope,
+    parse_measurement, parse_shadow, parse_signed_measurement, parse_stroke_dash, parse_page_scope,
     elems, jattr, node_loc, at_element_for, parse_at_node, parse_tree_at_node,
 };
 use crate::page_numbers::{PageTokens, SectionNumbers};
@@ -40,7 +40,7 @@ pub struct CanvasRect {
     pub fill:         Option<String>,
     pub stroke:       Option<String>,
     pub stroke_width: Option<f32>,
-    pub stroke_dash:  Option<String>,
+    pub stroke_dash:  Option<Vec<f32>>,
     pub radius:       Option<f32>,
     pub shadow:       Option<Shadow>,
     pub ocg:          Option<Ocg>,
@@ -57,7 +57,7 @@ pub struct CanvasCircle {
     pub fill:         Option<String>,
     pub stroke:       Option<String>,
     pub stroke_width: Option<f32>,
-    pub stroke_dash:  Option<String>,
+    pub stroke_dash:  Option<Vec<f32>>,
     pub shadow:       Option<Shadow>,
     pub ocg:          Option<Ocg>,
     /// The point of the page the box's `x` and `y` are measured from (`anchor`); `None` for the top left corner.
@@ -74,7 +74,7 @@ pub struct CanvasEllipse {
     pub fill:         Option<String>,
     pub stroke:       Option<String>,
     pub stroke_width: Option<f32>,
-    pub stroke_dash:  Option<String>,
+    pub stroke_dash:  Option<Vec<f32>>,
     pub shadow:       Option<Shadow>,
     pub ocg:          Option<Ocg>,
     /// The point of the page the box's `x` and `y` are measured from (`anchor`); `None` for the top left corner.
@@ -90,7 +90,7 @@ pub struct CanvasLine {
     pub y2:           f32,
     pub stroke:       Option<String>,
     pub stroke_width: Option<f32>,
-    pub stroke_dash:  Option<String>,
+    pub stroke_dash:  Option<Vec<f32>>,
     pub line_cap:     Option<String>,
     pub ocg:          Option<Ocg>,
 }
@@ -103,7 +103,7 @@ pub struct CanvasPath {
     pub stroke:       Option<String>,
     pub fill_rule:    Option<String>,
     pub stroke_width: Option<f32>,
-    pub stroke_dash:  Option<String>,
+    pub stroke_dash:  Option<Vec<f32>>,
     pub line_cap:     Option<String>,
     pub ocg:          Option<Ocg>,
 }
@@ -278,11 +278,11 @@ fn layer_shadow(text: &str, tokens: &Tokens) -> Result<Shadow, String> {
     }
 }
 
-/// A `stroke-dash`, kept as written for the drawing (`stroke_dash_to_vec`): an error when a number of it is past the
-/// limit.
-fn layer_stroke_dash(text: &str) -> Result<String, String> {
-    if text.split_whitespace().filter_map(parse_number).all(within_limit) {
-        Ok(text.to_string())
+/// A `stroke-dash` (`parse_stroke_dash`): an error when a length of it is past the limit.
+fn layer_stroke_dash(text: &str) -> Result<Option<Vec<f32>>, String> {
+    let dash = parse_stroke_dash(text)?;
+    if dash.iter().flatten().all(|points| within_limit(*points)) {
+        Ok(dash)
     } else {
         Err(past_the_limit(&format!("stroke-dash '{text}'"), "pt"))
     }
@@ -486,8 +486,8 @@ fn opt_canvas_shadow(elem: &roxmltree::Node, tokens: &Tokens) -> Result<Option<S
     elem.attribute("shadow").map(|v| layer_shadow(v, tokens)).transpose()
 }
 
-fn opt_stroke_dash(elem: &roxmltree::Node) -> Result<Option<String>, String> {
-    elem.attribute("stroke-dash").map(layer_stroke_dash).transpose()
+fn opt_stroke_dash(elem: &roxmltree::Node) -> Result<Option<Vec<f32>>, String> {
+    Ok(elem.attribute("stroke-dash").map(layer_stroke_dash).transpose()?.flatten())
 }
 
 /// The optional content group of a layer or of what it draws.
@@ -698,8 +698,8 @@ fn read_tree_canvas_primitive(json: &serde_json::Value, ctx: &LayerContext, type
     let get_shadow = || -> Result<Option<Shadow>, String> {
         get_attr("shadow").map(|v| layer_shadow(v, tokens)).transpose()
     };
-    let get_stroke_dash = || -> Result<Option<String>, String> {
-        get_attr("stroke-dash").map(layer_stroke_dash).transpose()
+    let get_stroke_dash = || -> Result<Option<Vec<f32>>, String> {
+        Ok(get_attr("stroke-dash").map(layer_stroke_dash).transpose()?.flatten())
     };
     let get_ocg = || -> Result<Option<Ocg>, String> {
         get_attr("ocg").map(Ocg::of).transpose()
@@ -820,11 +820,6 @@ fn read_tree_canvas_primitive(json: &serde_json::Value, ctx: &LayerContext, type
 
 // ── Render conversion ─────────────────────────────────────────────────────────
 
-fn stroke_dash_to_vec(s: &str) -> Option<Vec<f32>> {
-    let v: Vec<f32> = s.split_whitespace().filter_map(parse_number).collect();
-    if v.is_empty() { None } else { Some(v) }
-}
-
 fn line_cap_to_u8(s: &str) -> u8 {
     match s { "round" => 1, "square" => 2, _ => 0 }
 }
@@ -856,7 +851,7 @@ fn primitive_drawing(prim: &CanvasPrimitive, tokens: PageTokens) -> RenderNode {
             fill:          r.fill.clone(),
             stroke:        r.stroke.clone(),
             stroke_width:  r.stroke_width.unwrap_or(1.0),
-            stroke_dash:   r.stroke_dash.as_deref().and_then(stroke_dash_to_vec),
+            stroke_dash:   r.stroke_dash.clone(),
             border_radius: r.radius.unwrap_or(0.0),
             shadow:        r.shadow.clone(),
         }),
@@ -868,7 +863,7 @@ fn primitive_drawing(prim: &CanvasPrimitive, tokens: PageTokens) -> RenderNode {
             fill:         c.fill.clone(),
             stroke:       c.stroke.clone(),
             stroke_width: c.stroke_width.unwrap_or(1.0),
-            stroke_dash:  c.stroke_dash.as_deref().and_then(stroke_dash_to_vec),
+            stroke_dash:  c.stroke_dash.clone(),
             shadow:       c.shadow.clone(),
         }),
         CanvasPrimitive::Ellipse(e) => RenderNode::CanvasEllipse(RenderCanvasEllipse {
@@ -879,7 +874,7 @@ fn primitive_drawing(prim: &CanvasPrimitive, tokens: PageTokens) -> RenderNode {
             fill:         e.fill.clone(),
             stroke:       e.stroke.clone(),
             stroke_width: e.stroke_width.unwrap_or(1.0),
-            stroke_dash:  e.stroke_dash.as_deref().and_then(stroke_dash_to_vec),
+            stroke_dash:  e.stroke_dash.clone(),
             shadow:       e.shadow.clone(),
         }),
         CanvasPrimitive::Line(l) => RenderNode::CanvasLine(RenderCanvasLine {
@@ -889,7 +884,7 @@ fn primitive_drawing(prim: &CanvasPrimitive, tokens: PageTokens) -> RenderNode {
             y2:           l.y2,
             stroke:       l.stroke.as_deref().unwrap_or("#000000").to_string(),
             stroke_width: l.stroke_width.unwrap_or(1.0),
-            stroke_dash:  l.stroke_dash.as_deref().and_then(stroke_dash_to_vec),
+            stroke_dash:  l.stroke_dash.clone(),
             line_cap:     l.line_cap.as_deref().map(line_cap_to_u8).unwrap_or(0),
             line_join:    0,
         }),
@@ -898,7 +893,7 @@ fn primitive_drawing(prim: &CanvasPrimitive, tokens: PageTokens) -> RenderNode {
             fill:               p.fill.clone(),
             stroke:             p.stroke.clone(),
             stroke_width:       p.stroke_width.unwrap_or(1.0),
-            stroke_dash:        p.stroke_dash.as_deref().and_then(stroke_dash_to_vec),
+            stroke_dash:        p.stroke_dash.clone(),
             fill_rule_evenodd:  p.fill_rule.as_deref() == Some("evenodd"),
             line_cap:           p.line_cap.as_deref().map(line_cap_to_u8).unwrap_or(0),
             line_join:          0,

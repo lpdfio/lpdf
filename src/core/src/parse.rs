@@ -711,7 +711,8 @@ pub struct Shape {
     pub fill:         Option<String>,
     pub stroke:       Option<String>,
     pub stroke_width: Option<f32>,
-    pub stroke_dash:  Option<String>,
+    /// The lengths of the dashes and the gaps in turn (`parse_stroke_dash`); `None` for a solid stroke.
+    pub stroke_dash:  Option<Vec<f32>>,
     /// The color of the tick of a checkbox that is checked.
     pub tick:         Option<String>,
 }
@@ -2261,6 +2262,29 @@ pub fn parse_measurement(s: &str) -> Result<f32, String> {
     };
     points.filter(|points| points.is_finite())
         .ok_or_else(|| format!("invalid measurement: '{s}': expected a length in {LENGTH_UNITS}"))
+}
+
+/// A `stroke-dash`: the lengths of the dashes and the gaps in turn, separated by spaces or commas, each a length in
+/// `LENGTH_UNITS` or a plain number in points, as `"4pt 2pt"` or `"4 2"`. A part that is neither is an error that
+/// names it, and so are a negative part and a pattern of zeros, which a PDF's dash can't be. `None` for an empty one:
+/// no dash.
+pub fn parse_stroke_dash(text: &str) -> Result<Option<Vec<f32>>, String> {
+    let invalid = |why: String| format!("invalid stroke-dash '{text}': {why}");
+    let dash = text.split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|part| !part.is_empty())
+        .map(|part| match parse_measurement(part) {
+            Ok(points) if points >= 0.0 => Ok(points),
+            Ok(_)  => Err(invalid(format!("'{part}' is negative: a dash or a gap is 0 or longer"))),
+            Err(_) => Err(invalid(format!("'{part}' is not a length in {LENGTH_UNITS}, like 4pt"))),
+        })
+        .collect::<Result<Vec<f32>, String>>()?;
+    if dash.is_empty() {
+        return Ok(None);
+    }
+    if dash.iter().all(|points| *points == 0.0) {
+        return Err(invalid("its lengths are all 0: give a dash a length".into()));
+    }
+    Ok(Some(dash))
 }
 
 /// A `bleed`: how far a page reaches past its trim edge, a length of zero or more, such as `3mm`.
@@ -4212,7 +4236,7 @@ fn apply_shape_attrs(node: &mut ParsedNode, a: &impl Attrs, tokens: &Tokens) -> 
         fill:         a.get("fill").map(|v| tokens.resolve_fill(v)).transpose()?,
         stroke:       a.get("stroke").map(|v| tokens.resolve_color(v)).transpose()?,
         stroke_width: a.get("stroke-width").map(parse_measurement).transpose()?,
-        stroke_dash:  a.get("stroke-dash").map(str::to_string),
+        stroke_dash:  a.get("stroke-dash").map(parse_stroke_dash).transpose()?.flatten(),
         tick:         None,
     })));
     Ok(())
@@ -6108,7 +6132,7 @@ mod tests {
         let shape = rect.shape().unwrap();
         assert_eq!(shape.kind, ShapeKind::Rect);
         assert_eq!((shape.fill.as_deref(), shape.stroke.as_deref()), (Some("#112233"), Some("#445566")));
-        assert_eq!((shape.stroke_width, shape.stroke_dash.as_deref()), (Some(2.0), Some("3 2")));
+        assert_eq!((shape.stroke_width, shape.stroke_dash.as_deref()), (Some(2.0), Some(&[3.0, 2.0][..])));
 
         let circle = &nodes[1];
         assert_eq!(circle.shape().unwrap().kind, ShapeKind::Circle);
