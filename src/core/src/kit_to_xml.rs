@@ -557,6 +557,9 @@ pub fn kit_to_xml(json: &str) -> Result<String, String> {
     // Every attribute is checked against its type and written as its text, so a value of the wrong JSON type is an
     // error here as on the direct render, never one that is left out of the XML.
     crate::attr_types::check_tree(&mut root)?;
+    // The text writers below write only what a text, a span, a footnote and a code hold, so anything else in one is
+    // refused here, as the direct render refuses it, rather than left out of the XML with its words.
+    crate::parse::check_tree_inline(&root)?;
 
     let empty = serde_json::Map::new();
     let attrs = root.get("attrs").and_then(|v| v.as_object()).unwrap_or(&empty);
@@ -1957,6 +1960,42 @@ mod tests {
             let (from_tree, from_xml) = rendered_both_ways(&doc_with_runs(&runs));
             assert_eq!(from_tree, from_xml, "{runs}: the tree and its XML space the text differently");
         }
+    }
+
+    #[test]
+    fn a_node_a_text_does_not_take_is_refused_as_the_render_refuses_it() {
+        for (kit, says) in [
+            (doc_with_layout_child(r#"{"type":"text","attrs":{},"nodes":["Hello ",{"type":"b","attrs":{},"nodes":["world"]}]}"#),
+                "unknown node type 'b' in 'text', which holds strings, 'span', 'code-span' and 'fn'"),
+            (doc_with_layer_child(r#"{"type":"text-at","attrs":{"x":"0pt","y":"0pt"},"nodes":["Hello ",{"type":"b","attrs":{},"nodes":["world"]}]}"#),
+                "unknown node type 'b' in 'text-at', which holds strings, 'span' and 'code-span'"),
+            (doc_with_layout_child(r#"{"type":"text","attrs":{},"nodes":[{"type":"span","attrs":{},"nodes":["A",{"type":"b","attrs":{},"nodes":["B"]}]}]}"#),
+                "unknown node type 'b' in 'span', which holds only strings"),
+            (doc_with_layout_child(r#"{"type":"text","attrs":{},"nodes":[{"type":"code-span","attrs":{},"nodes":["A",5]}]}"#),
+                "5, which is not a node, in 'code-span', which holds only strings"),
+            (doc_with_layout_child(r#"{"type":"text","attrs":{},"nodes":["A",{"type":"fn","attrs":{},"nodes":["B",{"type":"code-span","attrs":{},"nodes":["c"]}]}]}"#),
+                "unknown node type 'code-span' in 'fn', which holds strings and 'span'"),
+            (doc_with_layout_child(r#"{"type":"text","attrs":{},"nodes":["A",{"type":"fn","attrs":{},"nodes":["B",{"type":"fn","attrs":{},"nodes":["C"]}]}]}"#),
+                "a footnote cannot hold another footnote"),
+            (doc_with_layout_child(r#"{"type":"code","attrs":{},"nodes":["let ",{"type":"b","attrs":{},"nodes":["x"]}]}"#),
+                "not allowed in <code>, which holds text and <span>s"),
+            (doc_with_layout_child(r#"{"type":"column","attrs":{},"nodes":[{"type":"text","attrs":{},"nodes":["A",{"type":"i","attrs":{},"nodes":["B"]}]}]}"#),
+                "unknown node type 'i' in 'text'"),
+        ] {
+            let written = kit_to_xml(&kit).unwrap_err();
+            let rendered = crate::parse::parse_tree(&kit).unwrap_err();
+            assert!(written.contains(says), "{kit}: {written}");
+            // The render may say where it is first, as it does for an element of a layer.
+            assert!(rendered.ends_with(&written), "{kit}: toXml says {written:?}, the render {rendered:?}");
+        }
+    }
+
+    #[test]
+    fn a_footnote_in_a_text_at_is_written_for_the_xml_to_refuse() {
+        let kit = doc_with_layer_child(r#"{"type":"text-at","attrs":{"x":"0pt","y":"0pt"},"nodes":["A",{"type":"fn","attrs":{},"nodes":["B"]}]}"#);
+        let xml = kit_to_xml(&kit).unwrap();
+        let err = crate::parse::parse(&xml).unwrap_err();
+        assert!(err.contains("<fn> is not supported in a <text-at>"), "{err}");
     }
 
     #[test]

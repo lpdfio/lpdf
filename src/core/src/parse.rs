@@ -2938,7 +2938,7 @@ fn read_text_runs(node: &mut ParsedNode, elem: &roxmltree::Node, tokens: &Tokens
 
 /// What a `text`, a `text-at`, a footnote, a span and a code span hold besides words: any other element in one is
 /// an error, never dropped with its words. A `text-at` may not hold an `fn` either, which its reader refuses with
-/// a reason of its own (`footnote_not_here`).
+/// a reason of its own (`footnote_not_here`, through `takes_inline`).
 fn inline_children(parent: &str) -> &'static [&'static str] {
     match parent {
         "text"    => &["span", "code-span", "fn"],
@@ -2946,6 +2946,35 @@ fn inline_children(parent: &str) -> &'static [&'static str] {
         "fn"      => &["span"],
         _         => &[],
     }
+}
+
+/// Whether `parent`, a text-like element, takes a child element of `kind`. A `text-at` takes an `fn` here, for
+/// its reader to refuse with a reason of its own.
+fn takes_inline(parent: &str, kind: &str) -> bool {
+    inline_children(parent).contains(&kind) || (parent == "text-at" && kind == "fn")
+}
+
+/// Refuse, in a kit tree about to be written as XML, a node that a text, a `text-at`, a footnote, a span, a code
+/// span or a code doesn't take, with the error a render of the tree gives: the XML writer would leave it out, and
+/// its words with it. A `text-at`'s `fn` is written, for the XML's reader to refuse.
+pub(crate) fn check_tree_inline(node: &serde_json::Value) -> Result<(), String> {
+    let parent = node.get("type").and_then(|v| v.as_str()).unwrap_or_default();
+    for child in node.get("nodes").and_then(|v| v.as_array()).into_iter().flatten() {
+        if child.is_string() {
+            continue;
+        }
+        let kind = child.get("type").and_then(|v| v.as_str()).unwrap_or_default();
+        match parent {
+            "fn" if kind == "fn" => return Err(format!("fn: {NESTED_FOOTNOTE}")),
+            "text" | "text-at" | "fn" | "span" | "code-span" if !takes_inline(parent, kind) => {
+                return Err(not_inline_tree(child, parent));
+            }
+            "code" if kind != "span" => return Err(not_in_code(if kind.is_empty() { "?" } else { kind }, "")),
+            _ => {}
+        }
+        check_tree_inline(child)?;
+    }
+    Ok(())
 }
 
 /// What a text-like element holds, as its error tells it: `words, <span>, <code-span> and <fn>`, or `only words`.
@@ -3006,7 +3035,6 @@ fn tree_span_words(span: &serde_json::Value, kind: &str) -> Result<String, Strin
 /// reason; one in an `<fn>` is refused here.
 fn read_runs(runs: &mut Vec<TextRun>, elem: &roxmltree::Node, tokens: &Tokens) -> Result<(), String> {
     let parent = elem.tag_name().name();
-    let takes = |name: &str| inline_children(parent).contains(&name) || (parent == "text-at" && name == "fn");
     let mut prev_ended_space = false;
     for child in elem.children() {
         if child.is_text() {
@@ -3020,7 +3048,7 @@ fn read_runs(runs: &mut Vec<TextRun>, elem: &roxmltree::Node, tokens: &Tokens) -
         if name == "fn" && parent == "fn" {
             return Err(format!("<fn>{}: {NESTED_FOOTNOTE}", node_loc(&child)));
         }
-        if !takes(name) {
+        if !takes_inline(parent, name) {
             return Err(not_inline_xml(&child, parent));
         }
         if name == "span" {
@@ -3119,7 +3147,6 @@ fn read_tree_runs(runs: &mut Vec<TextRun>, json: &serde_json::Value, tokens: &To
         return Ok(());
     };
     let parent = json.get("type").and_then(|v| v.as_str()).unwrap_or("text");
-    let takes = |kind: &str| inline_children(parent).contains(&kind) || (parent == "text-at" && kind == "fn");
     let mut prev_ended_space = false;
     let mut text = String::new();
     for child in children {
@@ -3131,7 +3158,7 @@ fn read_tree_runs(runs: &mut Vec<TextRun>, json: &serde_json::Value, tokens: &To
         if kind == "fn" && parent == "fn" {
             return Err(format!("fn: {NESTED_FOOTNOTE}"));
         }
-        if !takes(kind) {
+        if !takes_inline(parent, kind) {
             return Err(not_inline_tree(child, parent));
         }
         if !text.is_empty() {
