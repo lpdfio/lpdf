@@ -547,8 +547,8 @@ fn a_transparent_png_on_a_pdfa_1_file_is_an_error_and_an_opaque_one_is_drawn_in_
     let pdf = build(&[LETTER], Resources::OnPage, false, Some(PDFA_1B));
     let at = json!([{ "image": "i", "page": "1", "x": 72, "y": 72, "width": 40, "height": 40 }]);
     let e = error(&pdf, &[("i", seal(40))], at.clone());
-    assert_eq!(e, "stamp 1: the PNG has transparency, which a PDF/A-1 file can't hold: give it a PNG without an alpha \
-                   channel, flattened onto white");
+    assert_eq!(e, "stamp 1: the PNG has transparency, which a PDF/A-1 file can't hold: give it a PNG without \
+                   transparency, flattened onto white");
     let doc = reopen(&stamped(&pdf, &[("i", deep(40, 40))], at));
     let image = doc.objects.values().filter_map(|o| o.as_stream().ok())
         .find(|s| s.dict.get(b"Subtype").and_then(Object::as_name).is_ok_and(|n| n == b"Image")).expect("the image");
