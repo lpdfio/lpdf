@@ -1,8 +1,9 @@
 //! Stamping: PNG images drawn over the pages of an existing PDF (`LpdfEngine::stamp`).
 //!
 //! The engine writes PDFs and reads none, but here: `lopdf` reads the file, and the stamp adds an incremental update
-//! after its last byte, which leaves the original bytes as they were, keeps an owner password's encryption and the
-//! revision a digital signature signed. The update holds the images, and a copy of each stamped page with its own
+//! after its last byte, which leaves the original bytes as they were and keeps an owner password's encryption. The
+//! bytes a digital signature signed stay too, but Acrobat shows the signature as invalid, since the update changes a
+//! page after signing. The update holds the images, and a copy of each stamped page with its own
 //! `/Contents` and `/Resources`, which the stamp edits itself: `lopdf`'s page helpers nest a referenced contents array
 //! and hide inherited resources.
 //!
