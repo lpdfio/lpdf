@@ -755,6 +755,8 @@ stamp_snapshot!(stamp_rc4, "stamp-rc4", rc4());
 stamp_snapshot!(stamp_without_a_key, "stamp-unlicensed", unlicensed());
 stamp_snapshot!(stamp_pdfa_2b, "stamp-pdfa-2b", pdfa(&crate::pdfa_render_tests::render_fixture("2b"), false));
 stamp_snapshot!(stamp_pdfa_2u, "stamp-pdfa-2u", pdfa(&crate::pdfa_render_tests::render_fixture("2u"), false));
+stamp_snapshot!(stamp_pdfa_2a, "stamp-pdfa-2a", pdfa(&crate::pdfa_render_tests::render_fixture("2a"), false));
+stamp_snapshot!(stamp_pdfa_3b, "stamp-pdfa-3b", pdfa(&pdfa_3b_fixture(), false));
 
 #[test]
 fn stamp_pdfa_1b_corpus() {
@@ -763,14 +765,21 @@ fn stamp_pdfa_1b_corpus() {
     }
 }
 
-/// The stamped PDF/A files `scripts/check-pdfa.mjs` hands to veraPDF and qpdf, written into `dir`: the 2b and 2u
-/// fixtures of Lpdf's, and the PDF/A-1b files of veraPDF's corpus, each with the attribution line and its link.
-/// Called from `writes_pdfa_samples_for_the_external_check`.
+/// The 2b fixture of Lpdf's, rendered at PDF/A-3b.
+fn pdfa_3b_fixture() -> Vec<u8> {
+    let xml = crate::pdfa_render_tests::fixture("2b").replace(r#"pdfa="2b""#, r#"pdfa="3b""#);
+    crate::pdfa_render_tests::render(&xml).expect("the 3b fixture renders")
+}
+
+/// The stamped PDF/A files `scripts/check-pdfa.mjs` hands to veraPDF and qpdf, written into `dir`: the 2a, 2b and 2u
+/// fixtures of Lpdf's, the 2b one at 3b too, and the PDF/A-1b files of veraPDF's corpus, each with the attribution
+/// line, and its link but on the tagged 2a file. Called from `writes_pdfa_samples_for_the_external_check`.
 pub(crate) fn write_pdfa_samples(dir: &Path) {
-    for level in ["2b", "2u"] {
+    for level in ["2a", "2b", "2u"] {
         let pdf = pdfa(&crate::pdfa_render_tests::render_fixture(level), false);
         std::fs::write(dir.join(format!("stamp-pdfa-{level}.pdf")), pdf).expect("a sample");
     }
+    std::fs::write(dir.join("stamp-pdfa-3b.pdf"), pdfa(&pdfa_3b_fixture(), false)).expect("a sample");
     for (name, pdf) in corpus() {
         std::fs::write(dir.join(format!("stamp-pdfa-1b-{name}.pdf")), pdfa(&pdf, true)).expect("a sample");
     }

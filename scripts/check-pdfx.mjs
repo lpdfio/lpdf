@@ -1,7 +1,8 @@
 // Opens the PDF/X files the core writes with qpdf, an implementation of the PDF standard that shares no code with ours,
 // and checks what a printer's tools read from it:
 //
-//  - the file passes `qpdf --check`, and its header says PDF 1.6, which PDF/X-4 is a profile of;
+//  - the file passes `qpdf --check`, and its header says PDF 1.6, which PDF/X-4 is a profile of; a sample whose file
+//    name has "linearized" in it passes `qpdf --check-linearization` too;
 //  - every page has a TrimBox inside its BleedBox, inside its MediaBox, and no annotation;
 //  - RGB is mapped to an ICC profile on every page (`/DefaultRGB`), and in every form XObject the page draws: the
 //    pictures of an SVG, a ruling, a faded group;
@@ -14,8 +15,8 @@
 //
 // No free tool validates PDF/X itself: Acrobat Pro's Preflight does, by hand, on the release candidate.
 //
-// The samples, the fixture, the brochure example, and the fixture with graph paper on its sections, with spot colors and
-// with an SVG picture, come from the core's own tests:
+// The samples, the fixture, the fixture linearized, the brochure example, and the fixture with graph paper on its
+// sections, with spot colors and with an SVG picture, come from the core's own tests:
 //   LPDF_PDFX_OUT=<folder> cargo test --manifest-path src/core/Cargo.toml --lib writes_the_pdfx_sample_for_the_external_check
 //
 // Usage: node scripts/check-pdfx.mjs <folder>     list the failures, exit 1 if any
@@ -78,6 +79,11 @@ function checkFile(pdf) {
     const check = (ok, message) => expect(ok, `${path.basename(pdf)}: ${message}`);
     const checked = qpdf('--check', pdf);
     check(checked.status === 0, `qpdf --check failed: ${checked.output.trim()}`);
+    if (path.basename(pdf).includes('linearized')) {
+        const linearization = qpdf('--check-linearization', pdf);
+        check(linearization.status === 0 && linearization.output.includes('no linearization errors'),
+            `qpdf --check-linearization failed: ${linearization.output.trim()}`);
+    }
 
     const json = qpdf('--json=2', '--json-key=qpdf', '--json-key=pages', '--json-stream-data=inline', '--decode-level=generalized', pdf);
     if (json.status !== 0) {
