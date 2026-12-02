@@ -132,26 +132,6 @@ fn a_number_with_a_unit_in_path_data_is_an_error_that_says_numbers_have_none() {
 }
 
 #[test]
-fn a_point_past_the_largest_number_a_page_holds_is_an_error() {
-    for d in ["M 5 5 L 1e39 3", "M 3e38 0 l 3e38 0"] {
-        for error in path_errors(d) {
-            assert!(error.contains("past the largest number a page holds"), "{error}");
-        }
-    }
-}
-
-#[test]
-fn a_quadratic_curve_between_far_points_draws_control_points_a_page_holds() {
-    // Each point is a finite f32, and so is each control point of the cubic curve, which lies between them.
-    let pdf = path("M -3e38 0 Q 3e38 0 0 0");
-    let document = lopdf::Document::load_mem(&pdf).expect("a PDF");
-    let page = *document.get_pages().values().next().expect("a page");
-    let content = String::from_utf8_lossy(&document.get_page_content(page)).into_owned();
-    assert!(content.contains(" c\n"), "the curve is drawn: {content}");
-    assert!(!content.contains("inf") && !content.contains("NaN"), "{content}");
-}
-
-#[test]
 fn a_transform_that_is_not_one_of_the_four_forms_with_plain_numbers_is_an_error_that_names_it() {
     for (t, why) in [
         ("translate(10pt 20pt)", "'10pt' is not a number: a transform's numbers are plain, with no unit"),

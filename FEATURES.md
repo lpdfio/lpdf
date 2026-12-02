@@ -305,12 +305,18 @@ Which form of color is for what, and the press profile, bleed and print-only con
 - A length is written with its unit. A few attributes also take a plain
   number, read as points: `font-size`; in a layer, the position of each
   element, the size and `radius` of a `rect`, the `r` of a `circle`, the
-  `rx` and `ry` of an `ellipse`, the ends of a `line`, `stroke-width` and
-  the layer's `clip`; `bleed`; the `top` and `height` of an inset; the
-  offsets of a `shadow`; the `r` and `stroke-width` of a `<shape>`; the
-  `stroke-width` of a chart; and the `step` of a ruling. A bare `0` needs no
-  unit wherever a length goes. A length in another unit, such as `cm`, `px`
-  or `em`, is refused everywhere.
+  `rx` and `ry` of an `ellipse`, the ends of a `line`, `stroke-width`,
+  `stroke-dash` and the layer's `clip`; `bleed`; the `top` and `height` of
+  an inset; the offsets of a `shadow`; the `r`, `stroke-width` and
+  `stroke-dash` of a `<shape>`; the `stroke-width` of a chart; and the
+  `step` of a ruling. A bare `0` needs no unit wherever a length goes. A
+  length in another unit, such as `cm`, `px` or `em`, is refused
+  everywhere.
+- A `stroke-dash` is the lengths of the dashes and the gaps in turn,
+  `"4pt 2pt"` or `"4 2"`, separated by spaces or commas. A part that is not
+  a length, a negative part and a pattern of zeros are refused, with an
+  error that names the part: `invalid stroke-dash '4pt 2cm': '2cm' is not
+  a length in pt, mm or in, like 4pt`.
 - A document nests 100 levels at most, `<lpdf>` included. A deeper one is refused: `is nested 101 levels deep, past the limit of 100`. Lists nest 47 deep. See [XML schema, document structure](https://lpdf.io/docs/xml/schema/#document-structure).
 - A container narrower than 2.5 mm, or with a `height` set lower, holds no other containers.
 - Every attribute is checked against the schema. Refused: a value that is not of its type, and an attribute the element doesn't have.
@@ -619,6 +625,7 @@ from 1 to 10, and how much a barcode holds are given in their areas.
 | What the entities of an SVG image expand to | 1,000,000 bytes | Fixed | 0.35.0 | [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg) |
 | How deep the entities of an SVG image name one another | 10 levels | Fixed | 0.35.0 | [Image, SVG](https://lpdf.io/docs/doc/layout/img/#svg) |
 | Page size: 3pt at least in each size, and 14,400pt (200in) at most for a page that grows | 3pt to 14,400pt | Fixed | 0.36.0 | [Section, a page that grows](https://lpdf.io/docs/doc/section/#a-page-that-grows) |
+| Each number that places, sizes or draws something in a layer, as it is written, a length in points: a position, a size, a stroke, a shadow, the `clip`, a number of path data and of a `transform`, but a rotation's angle: `x '2000000' is past the limit of 1,000,000pt a layer takes, either side of zero` | 1,000,000 either side of zero | Fixed | 0.39.0 | [Layer, limits](https://lpdf.io/docs/doc/layer/#limits) |
 | The XML of an invoice and of an invoice map: 2,000,000 nodes at most, with no DTD | 2,000,000 | Fixed | 0.36.0 | [Factur-X / ZUGFeRD, what it checks](https://lpdf.io/docs/factur-x-zugferd/#what-it-checks) |
 | The categories of a chart, after the data is bound: `a chart holds 10,000 categories at most; the data of 'fixtures' gives 50,000` | 10,000 | Fixed | 0.39.0 | [Chart, limits](https://lpdf.io/docs/doc/layout/chart/#limits) |
 | The series of a chart, after the data is bound | 100 | Fixed | 0.39.0 | [Chart, limits](https://lpdf.io/docs/doc/layout/chart/#limits) |

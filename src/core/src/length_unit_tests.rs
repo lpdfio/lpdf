@@ -48,6 +48,8 @@ fn places(length: &str) -> Vec<(&'static str, String)> {
         ("table cols", table(format!("{length} 1fr"))),
         ("table cols with a percentage", table(format!("{length} 25%"))),
         ("text-at width", document("", &format!(r#"<layer><text-at x="10pt" y="10pt" width="{length}">some words</text-at></layer>"#))),
+        ("layer line stroke-dash", document("", &format!(r##"<layer><line x1="0" y1="10" x2="300" y2="10" stroke="#000000" stroke-dash="{length} 2pt"/></layer>"##))),
+        ("shape stroke-dash", flow(format!(r##"<shape type="circle" r="18pt" stroke="#000000" stroke-dash="{length} 2pt"/>"##))),
         ("space row", tokens("space", r#"<column gap="m"><text>x</text><text>y</text></column>"#)),
         ("border row", tokens("border", r##"<column border="m #cccccc"><text>x</text></column>"##)),
         ("radius row", tokens("radius", r##"<column radius="m" background="#dddddd"><text>x</text></column>"##)),
@@ -384,17 +386,16 @@ fn the_schema_takes_a_bare_zero_in_every_type_that_holds_a_length() {
     }
 }
 
-/// A stroke dash holds plain numbers, not lengths. A number that is not finite is read as any other word there is:
-/// no number. It used to be written into the page as `inf`.
+/// A stroke dash holds lengths. A word or a number that is not finite in it is an error that names it: it used to be
+/// left out without a word, and a dash of `4pt 2pt` drew a solid line.
 #[test]
-fn a_number_that_is_not_finite_in_a_stroke_dash_is_no_number() {
+fn a_word_or_a_number_that_is_not_finite_in_a_stroke_dash_is_an_error() {
     let dash = |number: &str| document("", &format!(r##"<layer><path d="M 10 10 L 50 50" stroke="#000000" stroke-dash="{number} 2"/></layer>"##));
-    let no_number = render_xml(&dash("word")).unwrap();
-    for number in ["inf", "-inf", "infinity", "NaN", "1e999"] {
-        let read = render_xml(&dash(number)).unwrap_or_else(|e| panic!("{number}: {e}"));
-        assert!(read == no_number, "{number} is read as a word, not as a number");
+    for number in ["word", "inf", "-inf", "infinity", "NaN", "1e999"] {
+        let error = render_xml(&dash(number)).expect_err(number);
+        assert!(error.contains(&format!("'{number}' is not a length")) || error.contains(&format!("'{number}' is negative")), "{error}");
     }
-    assert!(render_xml(&dash("3")).unwrap() != no_number, "a real number still counts");
+    render_xml(&dash("3")).expect("a real number is a length in points");
 }
 
 /// A layer's transform and a path's `d` hold plain numbers, not lengths, and a word or a number that is not finite
@@ -431,5 +432,54 @@ fn a_word_or_a_number_that_is_not_finite_in_a_repeated_group_of_every_path_comma
             assert!(error.contains(&format!("the path data can't be read at character {at}")), "{command}: {error}");
         }
         render_xml(&path("3")).unwrap_or_else(|e| panic!("{command}: a number in a repeated group draws: {e}"));
+    }
+}
+
+/// A document that strokes a layer's line, or a `<shape>` of the layout, with `stroke-dash="{dash}"`.
+fn dashed(on: &str, dash: &str) -> String {
+    match on {
+        "layer" => document("", &format!(r##"<layer><line x1="0" y1="10" x2="300" y2="10" stroke="#000000" stroke-dash="{dash}"/></layer>"##)),
+        _ => document("", &format!(r##"<layout><shape type="circle" r="18pt" stroke="#000000" stroke-dash="{dash}"/></layout>"##)),
+    }
+}
+
+/// The same layer's line as a kit tree.
+fn dashed_kit(dash: &str) -> String {
+    format!(
+        r##"{{"version":1,"type":"document","attrs":{{}},"nodes":[{{"type":"section","attrs":{{}},"nodes":[{{"type":"layer","attrs":{{}},"nodes":[
+            {{"type":"line","attrs":{{"x1":"0","y1":"10","x2":"300","y2":"10","stroke":"#000000","stroke-dash":"{dash}"}}}}]}}]}}]}}"##
+    )
+}
+
+#[test]
+fn a_stroke_dash_reads_lengths_in_each_unit_and_plain_numbers_as_points() {
+    for on in ["layer", "shape"] {
+        let drawn = |dash: &str| render_xml(&dashed(on, dash)).unwrap_or_else(|e| panic!("{on} with {dash}: {e}"));
+        let in_points = drawn("4pt 2pt");
+        assert!(in_points != drawn(""), "{on}: the dash is drawn");
+        for same in ["4 2", "4, 2", "4,2", " 4pt  2pt "] {
+            assert!(drawn(same) == in_points, "{on}: {same} is 4pt 2pt");
+        }
+        render_xml(&dashed(on, "2mm 1mm 0.5mm 1mm")).unwrap_or_else(|e| panic!("{on} in millimetres: {e}"));
+    }
+    let from_kit = |dash: &str| render_kit(&dashed_kit(dash)).unwrap_or_else(|e| panic!("a kit tree with {dash}: {e}"));
+    assert!(from_kit("4pt 2pt") == from_kit("4 2"), "a kit tree reads 4pt 2pt as 4 2");
+}
+
+#[test]
+fn a_stroke_dash_that_is_not_lengths_is_an_error_that_names_the_part() {
+    for (dash, why) in [
+        ("4pt 2cm", "'2cm' is not a length in pt, mm or in"),
+        ("4 abc", "'abc' is not a length in pt, mm or in"),
+        ("4 1e39", "'1e39' is not a length in pt, mm or in"),
+        ("-4 2", "'-4' is negative: a dash or a gap is 0 or longer"),
+        ("0 0pt", "its lengths are all 0"),
+    ] {
+        for on in ["layer", "shape"] {
+            let err = render_xml(&dashed(on, dash)).expect_err(dash);
+            assert!(err.contains(&format!("invalid stroke-dash '{dash}': {why}")), "{on}: {err}");
+        }
+        let err = render_kit(&dashed_kit(dash)).expect_err(dash);
+        assert!(err.starts_with("line: ") && err.contains(why), "a kit tree: {err}");
     }
 }

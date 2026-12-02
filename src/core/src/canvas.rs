@@ -11,7 +11,7 @@ use std::rc::Rc;
 use crate::tokens::{parse_number, FontDef, Tokens};
 use crate::parse::{
     Node, Ocg, PageScope, Shadow, Shape, ShapeKind, TextDefaults,
-    parse_measurement, parse_shadow, parse_signed_measurement, parse_page_scope,
+    parse_measurement, parse_shadow, parse_signed_measurement, parse_stroke_dash, parse_page_scope,
     elems, jattr, node_loc, at_element_for, parse_at_node, parse_tree_at_node,
 };
 use crate::page_numbers::{PageTokens, SectionNumbers};
@@ -40,7 +40,7 @@ pub struct CanvasRect {
     pub fill:         Option<String>,
     pub stroke:       Option<String>,
     pub stroke_width: Option<f32>,
-    pub stroke_dash:  Option<String>,
+    pub stroke_dash:  Option<Vec<f32>>,
     pub radius:       Option<f32>,
     pub shadow:       Option<Shadow>,
     pub ocg:          Option<Ocg>,
@@ -57,7 +57,7 @@ pub struct CanvasCircle {
     pub fill:         Option<String>,
     pub stroke:       Option<String>,
     pub stroke_width: Option<f32>,
-    pub stroke_dash:  Option<String>,
+    pub stroke_dash:  Option<Vec<f32>>,
     pub shadow:       Option<Shadow>,
     pub ocg:          Option<Ocg>,
     /// The point of the page the box's `x` and `y` are measured from (`anchor`); `None` for the top left corner.
@@ -74,7 +74,7 @@ pub struct CanvasEllipse {
     pub fill:         Option<String>,
     pub stroke:       Option<String>,
     pub stroke_width: Option<f32>,
-    pub stroke_dash:  Option<String>,
+    pub stroke_dash:  Option<Vec<f32>>,
     pub shadow:       Option<Shadow>,
     pub ocg:          Option<Ocg>,
     /// The point of the page the box's `x` and `y` are measured from (`anchor`); `None` for the top left corner.
@@ -90,7 +90,7 @@ pub struct CanvasLine {
     pub y2:           f32,
     pub stroke:       Option<String>,
     pub stroke_width: Option<f32>,
-    pub stroke_dash:  Option<String>,
+    pub stroke_dash:  Option<Vec<f32>>,
     pub line_cap:     Option<String>,
     pub ocg:          Option<Ocg>,
 }
@@ -103,7 +103,7 @@ pub struct CanvasPath {
     pub stroke:       Option<String>,
     pub fill_rule:    Option<String>,
     pub stroke_width: Option<f32>,
-    pub stroke_dash:  Option<String>,
+    pub stroke_dash:  Option<Vec<f32>>,
     pub line_cap:     Option<String>,
     pub ocg:          Option<Ocg>,
 }
@@ -246,7 +246,70 @@ pub(crate) fn resolve_anchor(anchor: &Anchor, page_w: f32, page_h: f32) -> (f32,
     }
 }
 
+// ── The limit on a layer's numbers ────────────────────────────────────────────
+
+/// The largest number a layer takes, either side of zero, as it is written: a length in points, a number of its
+/// path data or of its transform. Far past any page, and far inside what a float holds once the engine multiplies
+/// two of them, as when it turns a transform's factor into the page's coordinates, times the page's height.
+const LAYER_NUMBER_LIMIT: f32 = 1_000_000.0;
+
+fn within_limit(number: f32) -> bool {
+    number.abs() <= LAYER_NUMBER_LIMIT
+}
+
+/// The error for `subject`, a number past `LAYER_NUMBER_LIMIT`: `unit` is `"pt"` for a length.
+fn past_the_limit(subject: &str, unit: &str) -> String {
+    format!("{subject} is past the limit of 1,000,000{unit} a layer takes, either side of zero")
+}
+
+/// The length `text` of the attribute `name`, read by `read`: an error when it is past the limit.
+fn layer_length(name: &str, text: &str, read: fn(&str) -> Result<f32, String>) -> Result<f32, String> {
+    let points = read(text)?;
+    if within_limit(points) { Ok(points) } else { Err(past_the_limit(&format!("{name} '{text}'"), "pt")) }
+}
+
+/// A `shadow`: an error when it moves its copy past the limit.
+fn layer_shadow(text: &str, tokens: &Tokens) -> Result<Shadow, String> {
+    let shadow = parse_shadow(text, tokens)?;
+    if within_limit(shadow.dx) && within_limit(shadow.dy) {
+        Ok(shadow)
+    } else {
+        Err(past_the_limit(&format!("shadow '{text}'"), "pt"))
+    }
+}
+
+/// A `stroke-dash` (`parse_stroke_dash`): an error when a length of it is past the limit.
+fn layer_stroke_dash(text: &str) -> Result<Option<Vec<f32>>, String> {
+    let dash = parse_stroke_dash(text)?;
+    if dash.iter().flatten().all(|points| within_limit(*points)) {
+        Ok(dash)
+    } else {
+        Err(past_the_limit(&format!("stroke-dash '{text}'"), "pt"))
+    }
+}
+
+/// The `width` and `height` of a `text-at`, `img-at` or `barcode-at`, as `attribute` gives them: an error when one is
+/// past the limit. Each is read as it is written, a length or a token of its row, and not as the node has it, since a
+/// QR code keeps the smaller of the two for both. A value that is neither, such as `fill`, has been read by the
+/// element already.
+fn check_placed_size<'a>(tokens: &Tokens, attribute: impl Fn(&str) -> Option<&'a str>) -> Result<(), String> {
+    let sides: [(&str, fn(&Tokens, &str) -> Result<f32, String>); 2] =
+        [("width", Tokens::resolve_width), ("height", Tokens::resolve_height)];
+    for (name, read) in sides {
+        let Some(text) = attribute(name) else { continue };
+        if read(tokens, text).is_ok_and(|points| !within_limit(points)) {
+            return Err(past_the_limit(&format!("{name} '{text}'"), "pt"));
+        }
+    }
+    Ok(())
+}
+
 // ── XML parse helpers ─────────────────────────────────────────────────────────
+
+/// The length of the attribute `name` of `elem`, read by `read` and held to the limit; `None` without it.
+fn xml_length(elem: &roxmltree::Node, name: &str, read: fn(&str) -> Result<f32, String>) -> Result<Option<f32>, String> {
+    elem.attribute(name).map(|text| layer_length(name, text, read)).transpose()
+}
 
 /// Adjust `(x, y)` so that the named anchor point of a sized element (w × h)
 /// lands on the resolved coordinate.  For example, `anchor="center"` means the
@@ -269,8 +332,8 @@ pub(crate) fn apply_anchor_offset(anchor: &Anchor, x: f32, y: f32, w: f32, h: f3
 /// Returns `(x, y)` in canvas top-down coordinates.  With an anchor, `x` and `y` are
 /// offsets from that point of the page.
 fn parse_canvas_position(elem: &roxmltree::Node, page_w: f32, page_h: f32) -> Result<(f32, f32), String> {
-    let dx = elem.attribute("x").map(parse_signed_measurement).transpose()?.unwrap_or(0.0);
-    let dy = elem.attribute("y").map(parse_signed_measurement).transpose()?.unwrap_or(0.0);
+    let dx = xml_length(elem, "x", parse_signed_measurement)?.unwrap_or(0.0);
+    let dy = xml_length(elem, "y", parse_signed_measurement)?.unwrap_or(0.0);
     match elem.attribute("anchor") {
         Some(a) => {
             let (bx, by) = resolve_anchor(&parse_anchor(a)?, page_w, page_h);
@@ -312,9 +375,8 @@ fn parse_transform(s: &str) -> Result<Option<[f32; 6]>, String> {
     if inner.contains(['(', ')']) {
         return Err(invalid("a layer takes one transform: write two as one matrix".into()));
     }
-    let p = inner
-        .split(|c: char| c == ',' || c.is_whitespace())
-        .filter(|t| !t.is_empty())
+    let written: Vec<&str> = inner.split(|c: char| c == ',' || c.is_whitespace()).filter(|t| !t.is_empty()).collect();
+    let p = written.iter()
         .map(|t| parse_number(t).ok_or_else(|| invalid(format!("'{t}' is not a number: a transform's numbers are plain, with no unit"))))
         .collect::<Result<Vec<f32>, String>>()?;
     let ctm = match (name, p.as_slice()) {
@@ -331,6 +393,11 @@ fn parse_transform(s: &str) -> Result<Option<[f32; 6]>, String> {
         ("rotate", _)    => return Err(invalid("rotate takes an angle, or an angle and the point cx cy it turns around".into())),
         _ => return Err(invalid(format!("a layer doesn't read {name}: a transform is {TRANSFORM_FORMS}"))),
     };
+    // A rotation's angle is taken within a turn, so any angle draws; every other number is held to the limit.
+    let angles = usize::from(name == "rotate");
+    if let Some(text) = written.iter().zip(&p).skip(angles).find_map(|(text, number)| (!within_limit(*number)).then_some(text)) {
+        return Err(invalid(past_the_limit(&format!("'{text}'"), "")));
+    }
     Ok((ctm != [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]).then_some(ctm))
 }
 
@@ -351,34 +418,39 @@ const PATH_COMMANDS: &str = "M, L, H, V, C, S, Q, T and Z, or m, l, h, v, c, s, 
 /// numbers, compact (`M10 20L30 40`) or spaced, from a first M. Anything else is an error that names the character
 /// it can't read. An arc (`A`, `a`) is an error that names it: drawing one takes a sine and a cosine, which the
 /// platform's libm rounds differently from one build to the next, so the same document would give another file. A
-/// point too far out for the page's numbers is an error too.
+/// number past the limit is an error too, a relative one as it is written: within the limit, the points the relative
+/// numbers add up to stay far inside what a page holds.
 pub(crate) fn check_path_data(d: &str) -> Result<(), String> {
+    use svgtypes::PathSegment as Segment;
     for segment in svgtypes::PathParser::from(d) {
-        match segment {
-            Ok(svgtypes::PathSegment::EllipticalArc { abs, .. }) => {
+        let numbers = match segment.map_err(|error| unreadable_path_data(d, &error))? {
+            Segment::EllipticalArc { abs, .. } => {
                 let command = if abs { 'A' } else { 'a' };
                 return Err(format!(
                     "the path data has an arc ({command}), which a layer doesn't draw: write it as curves, with C"
                 ));
             }
-            Ok(_) => {}
-            Err(error) => return Err(unreadable_path_data(d, &error)),
-        }
-    }
-    // With no arc, the simplifying parser only adds and multiplies: it gives each point as the drawing will.
-    for segment in svgtypes::SimplifyingPathParser::from(d).map_while(Result::ok) {
-        use svgtypes::SimplePathSegment as Segment;
-        let numbers = match segment {
-            Segment::MoveTo { x, y } | Segment::LineTo { x, y } => [x, y, 0.0, 0.0, 0.0, 0.0],
-            Segment::CurveTo { x1, y1, x2, y2, x, y } => [x1, y1, x2, y2, x, y],
-            Segment::Quadratic { x1, y1, x, y } => [x1, y1, x, y, 0.0, 0.0],
-            Segment::ClosePath => [0.0; 6],
+            // Each command's numbers, the rest of the six as zeros.
+            Segment::MoveTo { x, y, .. } | Segment::LineTo { x, y, .. } | Segment::SmoothQuadratic { x, y, .. } => {
+                [x, y, 0.0, 0.0, 0.0, 0.0]
+            }
+            Segment::HorizontalLineTo { x, .. } => [x, 0.0, 0.0, 0.0, 0.0, 0.0],
+            Segment::VerticalLineTo { y, .. } => [y, 0.0, 0.0, 0.0, 0.0, 0.0],
+            Segment::CurveTo { x1, y1, x2, y2, x, y, .. } => [x1, y1, x2, y2, x, y],
+            Segment::SmoothCurveTo { x2, y2, x, y, .. } => [x2, y2, x, y, 0.0, 0.0],
+            Segment::Quadratic { x1, y1, x, y, .. } => [x1, y1, x, y, 0.0, 0.0],
+            Segment::ClosePath { .. } => [0.0; 6],
         };
-        if let Some(number) = numbers.into_iter().find(|number| !(*number as f32).is_finite()) {
-            return Err(format!("the path data reaches {number:e}, past the largest number a page holds"));
+        if let Some(number) = numbers.into_iter().find(|number| number.abs() > f64::from(LAYER_NUMBER_LIMIT)) {
+            return Err(past_the_limit(&format!("the path data's number {}", path_number(number)), ""));
         }
     }
     Ok(())
+}
+
+/// A number of path data for an error, as it is likely written: in full, or with an exponent when it is huge.
+fn path_number(number: f64) -> String {
+    if number.abs() < 1e15 { number.to_string() } else { format!("{number:e}") }
 }
 
 /// The error for path data that `svgtypes` can't read: the character where it stops and the text from there.
@@ -411,7 +483,11 @@ fn opt_canvas_fill(elem: &roxmltree::Node, tokens: &Tokens) -> Result<Option<Str
 }
 
 fn opt_canvas_shadow(elem: &roxmltree::Node, tokens: &Tokens) -> Result<Option<Shadow>, String> {
-    elem.attribute("shadow").map(|v| parse_shadow(v, tokens)).transpose()
+    elem.attribute("shadow").map(|v| layer_shadow(v, tokens)).transpose()
+}
+
+fn opt_stroke_dash(elem: &roxmltree::Node) -> Result<Option<Vec<f32>>, String> {
+    Ok(elem.attribute("stroke-dash").map(layer_stroke_dash).transpose()?.flatten())
 }
 
 /// The optional content group of a layer or of what it draws.
@@ -420,14 +496,14 @@ fn opt_ocg(elem: &roxmltree::Node) -> Result<Option<Ocg>, String> {
 }
 
 fn parse_canvas_rect(elem: &roxmltree::Node, tokens: &Tokens, page_w: f32, page_h: f32) -> Result<CanvasPrimitive, String> {
-    let w            = parse_measurement(elem.attribute("width").unwrap_or("0pt"))?;
-    let h            = parse_measurement(elem.attribute("height").unwrap_or("0pt"))?;
+    let w            = xml_length(elem, "width", parse_measurement)?.unwrap_or(0.0);
+    let h            = xml_length(elem, "height", parse_measurement)?.unwrap_or(0.0);
     let (x, y)       = parse_canvas_box_position(elem, page_w, page_h, w, h)?;
     let fill         = opt_canvas_fill(elem, tokens)?;
     let stroke       = opt_canvas_color(elem, "stroke", tokens)?;
-    let stroke_width = elem.attribute("stroke-width").map(parse_measurement).transpose()?;
-    let stroke_dash  = elem.attribute("stroke-dash").map(str::to_string);
-    let radius       = elem.attribute("radius").map(parse_measurement).transpose()?;
+    let stroke_width = xml_length(elem, "stroke-width", parse_measurement)?;
+    let stroke_dash  = opt_stroke_dash(elem)?;
+    let radius       = xml_length(elem, "radius", parse_measurement)?;
     let shadow       = opt_canvas_shadow(elem, tokens)?;
     let ocg          = opt_ocg(elem)?;
     let anchor       = elem.attribute("anchor").map(parse_anchor).transpose()?;
@@ -435,13 +511,13 @@ fn parse_canvas_rect(elem: &roxmltree::Node, tokens: &Tokens, page_w: f32, page_
 }
 
 fn parse_canvas_circle(elem: &roxmltree::Node, tokens: &Tokens, page_w: f32, page_h: f32) -> Result<CanvasPrimitive, String> {
-    let r            = parse_measurement(elem.attribute("r").unwrap_or("0pt"))?;
+    let r            = xml_length(elem, "r", parse_measurement)?.unwrap_or(0.0);
     let (x, y)       = parse_canvas_box_position(elem, page_w, page_h, 2.0 * r, 2.0 * r)?;
     let (cx, cy)     = (x + r, y + r);
     let fill         = opt_canvas_fill(elem, tokens)?;
     let stroke       = opt_canvas_color(elem, "stroke", tokens)?;
-    let stroke_width = elem.attribute("stroke-width").map(parse_measurement).transpose()?;
-    let stroke_dash  = elem.attribute("stroke-dash").map(str::to_string);
+    let stroke_width = xml_length(elem, "stroke-width", parse_measurement)?;
+    let stroke_dash  = opt_stroke_dash(elem)?;
     let shadow       = opt_canvas_shadow(elem, tokens)?;
     let ocg          = opt_ocg(elem)?;
     let anchor       = elem.attribute("anchor").map(parse_anchor).transpose()?;
@@ -449,14 +525,14 @@ fn parse_canvas_circle(elem: &roxmltree::Node, tokens: &Tokens, page_w: f32, pag
 }
 
 fn parse_canvas_ellipse(elem: &roxmltree::Node, tokens: &Tokens, page_w: f32, page_h: f32) -> Result<CanvasPrimitive, String> {
-    let rx           = parse_measurement(elem.attribute("rx").unwrap_or("0pt"))?;
-    let ry           = parse_measurement(elem.attribute("ry").unwrap_or("0pt"))?;
+    let rx           = xml_length(elem, "rx", parse_measurement)?.unwrap_or(0.0);
+    let ry           = xml_length(elem, "ry", parse_measurement)?.unwrap_or(0.0);
     let (x, y)       = parse_canvas_box_position(elem, page_w, page_h, 2.0 * rx, 2.0 * ry)?;
     let (cx, cy)     = (x + rx, y + ry);
     let fill         = opt_canvas_fill(elem, tokens)?;
     let stroke       = opt_canvas_color(elem, "stroke", tokens)?;
-    let stroke_width = elem.attribute("stroke-width").map(parse_measurement).transpose()?;
-    let stroke_dash  = elem.attribute("stroke-dash").map(str::to_string);
+    let stroke_width = xml_length(elem, "stroke-width", parse_measurement)?;
+    let stroke_dash  = opt_stroke_dash(elem)?;
     let shadow       = opt_canvas_shadow(elem, tokens)?;
     let ocg          = opt_ocg(elem)?;
     let anchor       = elem.attribute("anchor").map(parse_anchor).transpose()?;
@@ -464,13 +540,13 @@ fn parse_canvas_ellipse(elem: &roxmltree::Node, tokens: &Tokens, page_w: f32, pa
 }
 
 fn parse_canvas_line(elem: &roxmltree::Node, tokens: &Tokens) -> Result<CanvasPrimitive, String> {
-    let x1           = parse_signed_measurement(elem.attribute("x1").unwrap_or("0pt"))?;
-    let y1           = parse_signed_measurement(elem.attribute("y1").unwrap_or("0pt"))?;
-    let x2           = parse_signed_measurement(elem.attribute("x2").unwrap_or("0pt"))?;
-    let y2           = parse_signed_measurement(elem.attribute("y2").unwrap_or("0pt"))?;
+    let x1           = xml_length(elem, "x1", parse_signed_measurement)?.unwrap_or(0.0);
+    let y1           = xml_length(elem, "y1", parse_signed_measurement)?.unwrap_or(0.0);
+    let x2           = xml_length(elem, "x2", parse_signed_measurement)?.unwrap_or(0.0);
+    let y2           = xml_length(elem, "y2", parse_signed_measurement)?.unwrap_or(0.0);
     let stroke       = opt_canvas_color(elem, "stroke", tokens)?;
-    let stroke_width = elem.attribute("stroke-width").map(parse_measurement).transpose()?;
-    let stroke_dash  = elem.attribute("stroke-dash").map(str::to_string);
+    let stroke_width = xml_length(elem, "stroke-width", parse_measurement)?;
+    let stroke_dash  = opt_stroke_dash(elem)?;
     let line_cap     = elem.attribute("line-cap").map(parse_line_cap).transpose()?;
     let ocg          = opt_ocg(elem)?;
     Ok(CanvasPrimitive::Line(CanvasLine { x1, y1, x2, y2, stroke, stroke_width, stroke_dash, line_cap, ocg }))
@@ -482,8 +558,8 @@ fn parse_canvas_path(elem: &roxmltree::Node, tokens: &Tokens) -> Result<CanvasPr
     let fill         = opt_canvas_fill(elem, tokens)?;
     let stroke       = opt_canvas_color(elem, "stroke", tokens)?;
     let fill_rule    = elem.attribute("fill-rule").map(parse_fill_rule).transpose()?;
-    let stroke_width = elem.attribute("stroke-width").map(parse_measurement).transpose()?;
-    let stroke_dash  = elem.attribute("stroke-dash").map(str::to_string);
+    let stroke_width = xml_length(elem, "stroke-width", parse_measurement)?;
+    let stroke_dash  = opt_stroke_dash(elem)?;
     let line_cap     = elem.attribute("line-cap").map(parse_line_cap).transpose()?;
     let ocg          = opt_ocg(elem)?;
     Ok(CanvasPrimitive::Path(CanvasPath { d, fill, stroke, fill_rule, stroke_width, stroke_dash, line_cap, ocg }))
@@ -503,6 +579,7 @@ pub(crate) struct LayerContext<'a> {
 /// A `text-at`, `img-at` or `barcode-at`: the node of its flow version, and where it goes.
 fn parse_placed_elem(elem: &roxmltree::Node, ctx: &LayerContext) -> Result<CanvasPrimitive, String> {
     let node = parse_at_node(elem, ctx.tokens, ctx.asset_images, ctx.asset_fonts, ctx.text)?;
+    check_placed_size(ctx.tokens, |name| elem.attribute(name))?;
     let anchor = elem.attribute("anchor").map(parse_anchor).transpose()?.unwrap_or(Anchor::TopLeft);
     let (x, y) = parse_canvas_position(elem, ctx.page_w, ctx.page_h)?;
     Ok(CanvasPrimitive::Placed(PlacedNode { node, x, y, anchor }))
@@ -533,7 +610,8 @@ fn parse_clip(s: &str) -> Result<[f32; 4], String> {
     let [x, y, w, h] = parts.as_slice() else {
         return Err(format!("invalid clip '{s}': expected x y w h, like \"0pt 0pt 200pt 100pt\""));
     };
-    Ok([parse_signed_measurement(x)?, parse_signed_measurement(y)?, parse_measurement(w)?, parse_measurement(h)?])
+    let clip = [parse_signed_measurement(x)?, parse_signed_measurement(y)?, parse_measurement(w)?, parse_measurement(h)?];
+    if clip.into_iter().all(within_limit) { Ok(clip) } else { Err(past_the_limit(&format!("clip '{s}'"), "pt")) }
 }
 
 /// Parse a `<layer>` element.
@@ -600,10 +678,15 @@ pub(crate) fn parse_tree_layer(json: &serde_json::Value, ctx: &LayerContext) -> 
     })
 }
 
+/// A primitive of a layer in a kit tree. Its errors start with its type, as an XML element's with its tag.
 fn parse_tree_canvas_primitive(json: &serde_json::Value, ctx: &LayerContext) -> Result<CanvasPrimitive, String> {
-    let (tokens, page_w, page_h) = (ctx.tokens, ctx.page_w, ctx.page_h);
     let type_str = json.get("type").and_then(|v| v.as_str())
         .ok_or("canvas primitive missing 'type'")?;
+    read_tree_canvas_primitive(json, ctx, type_str).map_err(|e| format!("{type_str}: {e}"))
+}
+
+fn read_tree_canvas_primitive(json: &serde_json::Value, ctx: &LayerContext, type_str: &str) -> Result<CanvasPrimitive, String> {
+    let (tokens, page_w, page_h) = (ctx.tokens, ctx.page_w, ctx.page_h);
 
     let get_attr = |k: &str| jattr(json, k);
     let get_color = |k: &str| -> Result<Option<String>, String> {
@@ -613,7 +696,10 @@ fn parse_tree_canvas_primitive(json: &serde_json::Value, ctx: &LayerContext) -> 
         get_attr("fill").map(|v| tokens.resolve_fill(v)).transpose()
     };
     let get_shadow = || -> Result<Option<Shadow>, String> {
-        get_attr("shadow").map(|v| parse_shadow(v, tokens)).transpose()
+        get_attr("shadow").map(|v| layer_shadow(v, tokens)).transpose()
+    };
+    let get_stroke_dash = || -> Result<Option<Vec<f32>>, String> {
+        Ok(get_attr("stroke-dash").map(layer_stroke_dash).transpose()?.flatten())
     };
     let get_ocg = || -> Result<Option<Ocg>, String> {
         get_attr("ocg").map(Ocg::of).transpose()
@@ -622,10 +708,10 @@ fn parse_tree_canvas_primitive(json: &serde_json::Value, ctx: &LayerContext) -> 
         get_attr("anchor").map(parse_anchor).transpose()
     };
     let get_f32 = |k: &str| -> Result<Option<f32>, String> {
-        get_attr(k).map(parse_measurement).transpose()
+        get_attr(k).map(|text| layer_length(k, text, parse_measurement)).transpose()
     };
     let get_f32_signed = |k: &str| -> Result<Option<f32>, String> {
-        get_attr(k).map(parse_signed_measurement).transpose()
+        get_attr(k).map(|text| layer_length(k, text, parse_signed_measurement)).transpose()
     };
     // The position of a primitive: `x` and `y`. With an anchor they are offsets from it.
     let get_pos = || -> Result<(f32, f32), String> {
@@ -659,7 +745,7 @@ fn parse_tree_canvas_primitive(json: &serde_json::Value, ctx: &LayerContext) -> 
                 fill:         get_fill()?,
                 stroke:       get_color("stroke")?,
                 stroke_width: get_f32("stroke-width")?,
-                stroke_dash:  get_attr("stroke-dash").map(str::to_string),
+                stroke_dash:  get_stroke_dash()?,
                 radius:       get_f32("radius")?,
                 shadow:       get_shadow()?,
                 ocg:          get_ocg()?,
@@ -674,7 +760,7 @@ fn parse_tree_canvas_primitive(json: &serde_json::Value, ctx: &LayerContext) -> 
                 fill:         get_fill()?,
                 stroke:       get_color("stroke")?,
                 stroke_width: get_f32("stroke-width")?,
-                stroke_dash:  get_attr("stroke-dash").map(str::to_string),
+                stroke_dash:  get_stroke_dash()?,
                 shadow:       get_shadow()?,
                 ocg:          get_ocg()?,
                 anchor:       get_anchor()?,
@@ -689,7 +775,7 @@ fn parse_tree_canvas_primitive(json: &serde_json::Value, ctx: &LayerContext) -> 
                 fill:         get_fill()?,
                 stroke:       get_color("stroke")?,
                 stroke_width: get_f32("stroke-width")?,
-                stroke_dash:  get_attr("stroke-dash").map(str::to_string),
+                stroke_dash:  get_stroke_dash()?,
                 shadow:       get_shadow()?,
                 ocg:          get_ocg()?,
                 anchor:       get_anchor()?,
@@ -702,44 +788,37 @@ fn parse_tree_canvas_primitive(json: &serde_json::Value, ctx: &LayerContext) -> 
             y2:           get_f32_signed("y2")?.unwrap_or(0.0),
             stroke:       get_color("stroke")?,
             stroke_width: get_f32("stroke-width")?,
-            stroke_dash:  get_attr("stroke-dash").map(str::to_string),
+            stroke_dash:  get_stroke_dash()?,
             line_cap:     get_attr("line-cap").map(parse_line_cap).transpose()?,
             ocg:          get_ocg()?,
         })),
         "path" => Ok(CanvasPrimitive::Path(CanvasPath {
             d:            get_attr("d").map(|d| check_path_data(d).map(|()| d.to_string()))
-                .transpose()
-                .map_err(|e| format!("path: {e}"))?
+                .transpose()?
                 .unwrap_or_default(),
             fill:         get_fill()?,
             stroke:       get_color("stroke")?,
             fill_rule:    get_attr("fill-rule").map(parse_fill_rule).transpose()?,
             stroke_width: get_f32("stroke-width")?,
-            stroke_dash:  get_attr("stroke-dash").map(str::to_string),
+            stroke_dash:  get_stroke_dash()?,
             line_cap:     get_attr("line-cap").map(parse_line_cap).transpose()?,
             ocg:          get_ocg()?,
         })),
         "text-at" | "img-at" | "barcode-at" => {
-            let node = parse_tree_at_node(json, tokens, ctx.asset_images, ctx.asset_fonts, ctx.text)
-                .map_err(|e| format!("canvas primitive '{type_str}': {e}"))?;
+            let node = parse_tree_at_node(json, tokens, ctx.asset_images, ctx.asset_fonts, ctx.text)?;
+            check_placed_size(tokens, get_attr)?;
             let anchor = get_attr("anchor").map(parse_anchor).transpose()?.unwrap_or(Anchor::TopLeft);
             let (x, y) = get_pos()?;
             Ok(CanvasPrimitive::Placed(PlacedNode { node, x, y, anchor }))
         }
         "text" | "img" | "barcode" => Err(format!(
-            "canvas primitive '{type_str}': in a layer, a {type_str} is a '{}'",
-            at_element_for(type_str).expect("text, img or barcode")
+            "in a layer, a {type_str} is a '{}'", at_element_for(type_str).expect("text, img or barcode")
         )),
-        other => Err(format!("unknown canvas primitive type: '{other}'")),
+        _ => Err("a layer has no such element: it holds rect, circle, ellipse, line, path, text-at, img-at and barcode-at".into()),
     }
 }
 
 // ── Render conversion ─────────────────────────────────────────────────────────
-
-fn stroke_dash_to_vec(s: &str) -> Option<Vec<f32>> {
-    let v: Vec<f32> = s.split_whitespace().filter_map(parse_number).collect();
-    if v.is_empty() { None } else { Some(v) }
-}
 
 fn line_cap_to_u8(s: &str) -> u8 {
     match s { "round" => 1, "square" => 2, _ => 0 }
@@ -772,7 +851,7 @@ fn primitive_drawing(prim: &CanvasPrimitive, tokens: PageTokens) -> RenderNode {
             fill:          r.fill.clone(),
             stroke:        r.stroke.clone(),
             stroke_width:  r.stroke_width.unwrap_or(1.0),
-            stroke_dash:   r.stroke_dash.as_deref().and_then(stroke_dash_to_vec),
+            stroke_dash:   r.stroke_dash.clone(),
             border_radius: r.radius.unwrap_or(0.0),
             shadow:        r.shadow.clone(),
         }),
@@ -784,7 +863,7 @@ fn primitive_drawing(prim: &CanvasPrimitive, tokens: PageTokens) -> RenderNode {
             fill:         c.fill.clone(),
             stroke:       c.stroke.clone(),
             stroke_width: c.stroke_width.unwrap_or(1.0),
-            stroke_dash:  c.stroke_dash.as_deref().and_then(stroke_dash_to_vec),
+            stroke_dash:  c.stroke_dash.clone(),
             shadow:       c.shadow.clone(),
         }),
         CanvasPrimitive::Ellipse(e) => RenderNode::CanvasEllipse(RenderCanvasEllipse {
@@ -795,7 +874,7 @@ fn primitive_drawing(prim: &CanvasPrimitive, tokens: PageTokens) -> RenderNode {
             fill:         e.fill.clone(),
             stroke:       e.stroke.clone(),
             stroke_width: e.stroke_width.unwrap_or(1.0),
-            stroke_dash:  e.stroke_dash.as_deref().and_then(stroke_dash_to_vec),
+            stroke_dash:  e.stroke_dash.clone(),
             shadow:       e.shadow.clone(),
         }),
         CanvasPrimitive::Line(l) => RenderNode::CanvasLine(RenderCanvasLine {
@@ -805,7 +884,7 @@ fn primitive_drawing(prim: &CanvasPrimitive, tokens: PageTokens) -> RenderNode {
             y2:           l.y2,
             stroke:       l.stroke.as_deref().unwrap_or("#000000").to_string(),
             stroke_width: l.stroke_width.unwrap_or(1.0),
-            stroke_dash:  l.stroke_dash.as_deref().and_then(stroke_dash_to_vec),
+            stroke_dash:  l.stroke_dash.clone(),
             line_cap:     l.line_cap.as_deref().map(line_cap_to_u8).unwrap_or(0),
             line_join:    0,
         }),
@@ -814,7 +893,7 @@ fn primitive_drawing(prim: &CanvasPrimitive, tokens: PageTokens) -> RenderNode {
             fill:               p.fill.clone(),
             stroke:             p.stroke.clone(),
             stroke_width:       p.stroke_width.unwrap_or(1.0),
-            stroke_dash:        p.stroke_dash.as_deref().and_then(stroke_dash_to_vec),
+            stroke_dash:        p.stroke_dash.clone(),
             fill_rule_evenodd:  p.fill_rule.as_deref() == Some("evenodd"),
             line_cap:           p.line_cap.as_deref().map(line_cap_to_u8).unwrap_or(0),
             line_join:          0,

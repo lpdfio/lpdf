@@ -1151,6 +1151,9 @@ mod length_unit_tests;
 mod layer_path_tests;
 
 #[cfg(test)]
+mod layer_limit_tests;
+
+#[cfg(test)]
 mod grow_render_tests;
 
 #[cfg(test)]
