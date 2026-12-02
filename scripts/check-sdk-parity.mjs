@@ -46,9 +46,10 @@ const EXPECTED = {
     ProfileAttr: attributes('profile'),
     RegionAttr: attributes('region', 'layout'),
     LayerAttr: attributes('layer'),
-    // A stamp on an existing PDF, which no document holds, so the schema has no element of it: its options, written by
-    // hand in each SDK, as the core reads them (`stamp.rs`).
+    // A stamp on an existing PDF, which no document holds, so the schema has no element of it: its options, and the
+    // options of the call, written by hand in each SDK, as the core reads them (`stamp.rs`).
     StampAttr: ['image', 'page', 'x', 'y', 'anchor', 'width', 'height', 'align', 'justify', 'scale', 'max-grow'],
+    StampOptions: ['allow-signed'],
     // A merge of existing PDFs: a file to merge, and the options of the call, written by hand in each SDK, as the core
     // reads them (`merge.rs`).
     MergeSource: ['name', 'pdf'],

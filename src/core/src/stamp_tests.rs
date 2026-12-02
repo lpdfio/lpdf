@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 use crate::pdf::ImageRegistry;
 use crate::png::tests::{phys, png};
 use crate::snapshot_tests::check_snapshot;
+use crate::stamp::{parse_options, Options};
 use crate::{LpdfEngine, RenderEncryption};
 
 // ── Inputs ────────────────────────────────────────────────────────────────────
@@ -206,16 +207,21 @@ fn stamp(pdf: &[u8], images: &[(&str, Vec<u8>)], stamps: serde_json::Value) -> R
     for (name, bytes) in images {
         registry.load(name, bytes.clone());
     }
-    crate::stamp::stamp(pdf, &crate::stamp::parse_stamps(&stamps)?, &registry, true)
+    crate::stamp::stamp(pdf, &crate::stamp::parse_stamps(&stamps)?, &Options::default(), &registry, true)
 }
 
 /// Stamp `pdf` through an engine with no license key, which gives each stamp the attribution line.
 fn stamp_unlicensed(pdf: &[u8], images: &[(&str, Vec<u8>)], stamps: serde_json::Value) -> Result<Vec<u8>, String> {
+    stamp_unlicensed_with(pdf, images, stamps, "")
+}
+
+/// `stamp_unlicensed` with the JSON of the call's `options`.
+fn stamp_unlicensed_with(pdf: &[u8], images: &[(&str, Vec<u8>)], stamps: serde_json::Value, options: &str) -> Result<Vec<u8>, String> {
     let mut engine = LpdfEngine::new("");
     for (name, bytes) in images {
         engine.load_image(name, bytes);
     }
-    engine.stamp_pdf(pdf, &stamps.to_string())
+    engine.stamp_pdf(pdf, &stamps.to_string(), options)
 }
 
 /// The output of a stamp, which must have succeeded and left the input's bytes as they were, at its start.
@@ -407,11 +413,73 @@ fn signed() -> Vec<u8> {
     std::fs::read(test_dir().join("stamp/signed/approval-signature.pdf")).expect("the signed file")
 }
 
-/// The signed file stamped without a license key, so that the update adds a link annotation too.
+/// The stamp of the signed file: a seal in the bottom-right corner of its page.
+fn seal_in_the_corner() -> serde_json::Value {
+    json!([{ "image": "seal", "page": "1", "anchor": "bottom-right", "x": -36, "y": -36, "width": 64, "height": 64 }])
+}
+
+/// The signed file stamped without a license key, so that the update adds a link annotation too, with
+/// `allow-signed`.
 fn signed_stamped() -> Vec<u8> {
-    stamped_unlicensed(&signed(), &[("seal", seal(64))], json!([
-        { "image": "seal", "page": "1", "anchor": "bottom-right", "x": -36, "y": -36, "width": 64, "height": 64 },
-    ]))
+    let pdf = signed();
+    kept(&pdf, stamp_unlicensed_with(&pdf, &[("seal", seal(64))], seal_in_the_corner(), r#"{ "allow-signed": true }"#))
+}
+
+/// A one-page file with a signature field, which holds a signature or is empty, certified by a `/Perms /DocMDP` or
+/// not.
+fn with_signature_field(signed: bool, certified: bool) -> Vec<u8> {
+    let mut doc = reopen(&build(&[LETTER], Resources::OnPage, false, None));
+    let mut field = dictionary! { "FT" => "Sig", "T" => Object::string_literal("sig"), "Subtype" => "Widget", "Rect" => rect([0.0; 4]) };
+    if signed {
+        field.set("V", dictionary! {
+            "Type" => "Sig", "Filter" => "Adobe.PPKLite", "ByteRange" => vec![0.into(), 1.into(), 2.into(), 3.into()],
+            "Contents" => Object::String(vec![0; 8], lopdf::StringFormat::Hexadecimal),
+        });
+    }
+    let field = doc.add_object(field);
+    let catalog = doc.catalog_mut().expect("a catalog");
+    catalog.set("AcroForm", dictionary! { "Fields" => vec![Object::from(field)], "SigFlags" => 3 });
+    if certified {
+        catalog.set("Perms", dictionary! { "DocMDP" => dictionary! { "Type" => "Sig" } });
+    }
+    let mut out = Vec::new();
+    doc.save_to(&mut out).expect("saved");
+    out
+}
+
+#[test]
+fn a_signed_file_is_refused_unless_allowed_and_names_the_option() {
+    let e = stamp_unlicensed(&signed(), &[("seal", seal(64))], seal_in_the_corner()).err().expect("an error");
+    assert_eq!(e, "the PDF is signed, and Acrobat shows a signature as invalid once a stamp has changed a page after \
+                   signing: set the allow-signed option to stamp it anyway");
+    let certified = with_signature_field(false, true);
+    assert!(error(&certified, &[("seal", seal(64))], seal_in_the_corner()).starts_with("the PDF is signed"));
+    let signed_field = with_signature_field(true, false);
+    assert!(error(&signed_field, &[("seal", seal(64))], seal_in_the_corner()).starts_with("the PDF is signed"));
+    let allowed = r#"{ "allow-signed": true }"#;
+    for pdf in [certified, signed_field] {
+        kept(&pdf, stamp_unlicensed_with(&pdf, &[("seal", seal(64))], seal_in_the_corner(), allowed));
+    }
+}
+
+#[test]
+fn a_signature_field_with_no_signature_in_it_is_stamped_without_the_option() {
+    let pdf = with_signature_field(false, false);
+    let doc = reopen(&stamped(&pdf, &[("seal", seal(64))], seal_in_the_corner()));
+    assert!(drawn(&doc, 1).contains("/LpdfStamp0 Do"));
+}
+
+#[test]
+fn the_options_of_a_stamp_call_are_allow_signed_alone_each_true_or_false() {
+    assert_eq!(parse_options(&serde_json::Value::Null).unwrap(), Options::default());
+    assert_eq!(parse_options(&json!({ "allow-signed": true })).unwrap(), Options { allow_signed: true });
+    assert_eq!(parse_options(&json!({ "allow-signed": null })).unwrap(), Options::default());
+    assert_eq!(parse_options(&json!({ "allowSigned": true })).unwrap_err(), "the stamp has no option 'allowSigned'");
+    assert_eq!(parse_options(&json!({ "allow-signed": "yes" })).unwrap_err(),
+               "the stamp option allow-signed must be true or false, not \"yes\"");
+    assert_eq!(parse_options(&json!([true])).unwrap_err(), "the stamp options must be an object, not [true]");
+    let e = stamp_unlicensed_with(&signed(), &[("seal", seal(64))], seal_in_the_corner(), "{ allow").err().expect("an error");
+    assert!(e.starts_with("the stamp options could not be read: "), "{e}");
 }
 
 /// The signature dictionary of a file with one signature: its `/ByteRange` and its `/Contents`, the CMS object.

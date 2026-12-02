@@ -39,7 +39,7 @@ const FLAG_PRINT: i64 = 4;
 const FIELD_PUSH_BUTTON: i64 = 1 << 16;
 
 /// The options of a merge, by the names the SDKs send.
-const OPTIONS: &[&str] = &["allow-signed", "allow-restricted", "double-sided"];
+const OPTIONS: [&str; 3] = ["allow-signed", "allow-restricted", "double-sided"];
 
 /// What a merge does beyond its defaults. Each is off by default.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -61,24 +61,30 @@ pub(crate) struct Source {
 
 /// Read the options of a `merge` call: an object of flags, or nothing.
 pub(crate) fn parse_options(value: &serde_json::Value) -> Result<Options, String> {
+    let [allow_signed, allow_restricted, double_sided] = read_flags(value, "merge", OPTIONS)?;
+    Ok(Options { allow_signed, allow_restricted, double_sided })
+}
+
+/// Read the options of a `call`, `merge` or `stamp`: an object of flags, or nothing, each off unless set. Returns the
+/// flag of each of `names`, in their order; any other name is an error.
+pub(crate) fn read_flags<const N: usize>(value: &serde_json::Value, call: &str, names: [&str; N]) -> Result<[bool; N], String> {
     let options = match value {
-        serde_json::Value::Null      => return Ok(Options::default()),
+        serde_json::Value::Null      => return Ok([false; N]),
         serde_json::Value::Object(o) => o,
-        other => return Err(format!("the merge options must be an object, not {other}")),
+        other => return Err(format!("the {call} options must be an object, not {other}")),
     };
-    if let Some(name) = options.keys().find(|k| !OPTIONS.contains(&k.as_str())) {
-        return Err(format!("the merge has no option '{name}'"));
+    if let Some(name) = options.keys().find(|k| !names.contains(&k.as_str())) {
+        return Err(format!("the {call} has no option '{name}'"));
     }
-    let flag = |key: &str| match options.get(key) {
-        None | Some(serde_json::Value::Null) => Ok(false),
-        Some(serde_json::Value::Bool(on))    => Ok(*on),
-        Some(other) => Err(format!("the merge option {key} must be true or false, not {other}")),
-    };
-    Ok(Options {
-        allow_signed:     flag("allow-signed")?,
-        allow_restricted: flag("allow-restricted")?,
-        double_sided:     flag("double-sided")?,
-    })
+    let mut flags = [false; N];
+    for (flag, key) in flags.iter_mut().zip(names) {
+        *flag = match options.get(key) {
+            None | Some(serde_json::Value::Null) => false,
+            Some(serde_json::Value::Bool(on))    => *on,
+            Some(other) => return Err(format!("the {call} option {key} must be true or false, not {other}")),
+        };
+    }
+    Ok(flags)
 }
 
 /// The files of a `merge` call that sends their bytes one after the other, with a JSON list of their names and
@@ -197,8 +203,9 @@ fn restricts(doc: &Document) -> bool {
         .iter().any(|bit| !allowed.contains(*bit))
 }
 
-/// Whether the file holds a signature: a signature field with a value, or a certifying signature.
-fn signed(doc: &Document) -> bool {
+/// Whether the file holds a signature: a signature field with a value, or a certifying signature. A stamp refuses
+/// such a file too.
+pub(crate) fn signed(doc: &Document) -> bool {
     let Ok(catalog) = doc.catalog() else { return false };
     let certified = catalog.get(b"Perms").ok().and_then(|p| doc.dereference(p).ok()?.1.as_dict().ok())
         .is_some_and(|perms| perms.has(b"DocMDP"));

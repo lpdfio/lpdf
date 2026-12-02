@@ -284,14 +284,16 @@ impl LpdfEngine {
     /// Draw PNG stamps over the pages of an existing PDF, and return the file with them added as an incremental
     /// update: the input, byte for byte, then the images and the pages they change. The original bytes stay as they
     /// were, so an owner password and its permissions stay. The bytes a digital signature signed stay too, but
-    /// Acrobat shows the signature as invalid, since the stamp changes a page after signing.
+    /// Acrobat shows the signature as invalid, since the stamp changes a page after signing, so a signed file is an
+    /// error unless `allow-signed` is set.
     ///
     /// `stamps` is a JSON list of stamps, each with an `image`, the name of a PNG loaded with `load_image`, a `page`
     /// scope, a box (`x`, `y`, `anchor`, `width`, `height`, placed as a layer element is) and how the image sits in it
-    /// (`align`, `justify`, `scale`, `max-grow`). Without a valid license key, each stamped page gets the attribution
-    /// line of a render in its top-right corner.
-    pub fn stamp(&self, pdf: &[u8], stamps: &str) -> Result<Vec<u8>, JsValue> {
-        self.stamp_pdf(pdf, stamps).map_err(|e| JsValue::from_str(&e))
+    /// (`align`, `justify`, `scale`, `max-grow`). `options` is a JSON object of `allow-signed`, off by default, or
+    /// empty. Without a valid license key, each stamped page gets the attribution line of a render in its top-right
+    /// corner.
+    pub fn stamp(&self, pdf: &[u8], stamps: &str, options: &str) -> Result<Vec<u8>, JsValue> {
+        self.stamp_pdf(pdf, stamps, options).map_err(|e| JsValue::from_str(&e))
     }
 
     /// Merge existing PDFs into one PDF made for printing. Each source page is drawn on a page of its own size, its
@@ -485,23 +487,19 @@ impl LpdfEngine {
 
     /// Stamp `pdf` with the images loaded on this engine: `stamp`, with an error that is not a JS value, which the
     /// tests can read.
-    pub fn stamp_pdf(&self, pdf: &[u8], stamps: &str) -> Result<Vec<u8>, String> {
+    pub fn stamp_pdf(&self, pdf: &[u8], stamps: &str, options: &str) -> Result<Vec<u8>, String> {
         let _cap = memory::start(self.max_memory_mb);
         let stamps: serde_json::Value = serde_json::from_str(stamps).map_err(|e| format!("the stamps could not be read: {e}"))?;
         let stamps = stamp::parse_stamps(&stamps)?;
+        let options = stamp::parse_options(&call_options(options, "stamp")?)?;
         let licensed = license::check(&self.license_key, self.now_unix).is_licensed();
-        stamp::stamp(pdf, &stamps, &self.images, licensed)
+        stamp::stamp(pdf, &stamps, &options, &self.images, licensed)
     }
 
     /// Merge `pdfs` as `merge` does, with an error that is not a JS value, which the tests can read.
     pub fn merge_pdf(&self, pdfs: &[u8], sources: &str, options: &str) -> Result<Vec<u8>, String> {
         let _cap = memory::start(self.max_memory_mb);
-        let options: serde_json::Value = if options.trim().is_empty() {
-            serde_json::Value::Null
-        } else {
-            serde_json::from_str(options).map_err(|e| format!("the merge options could not be read: {e}"))?
-        };
-        let options = merge::parse_options(&options)?;
+        let options = merge::parse_options(&call_options(options, "merge")?)?;
         let sources = merge::sources_from_parts(pdfs, sources)?;
         let licensed = license::check(&self.license_key, self.now_unix).is_licensed();
         merge::merge(&sources, &options, licensed)
@@ -610,6 +608,14 @@ impl LpdfEngine {
         merged.extend(std::mem::take(&mut doc.font_widths));
         shared::render_doc_shared(doc, merged, &self.license_key, self.now_unix)
     }
+}
+
+/// The JSON of the options of a `call`, `merge` or `stamp`, read: null when the SDK sent none.
+fn call_options(options: &str, call: &str) -> Result<serde_json::Value, String> {
+    if options.trim().is_empty() {
+        return Ok(serde_json::Value::Null);
+    }
+    serde_json::from_str(options).map_err(|e| format!("the {call} options could not be read: {e}"))
 }
 
 /// The invoice of a `generatePdf` render of a template: its XML, the map given or none for the default, and the JSON of
