@@ -46,7 +46,7 @@ A document asks for a standard, for encryption and for linearization in its `<ou
 | Print-only and screen-only content, as optional content groups | `ocg="print"`, `ocg="screen"` on an element | 0.32.0 | [Print and screen content](https://lpdf.io/docs/print-and-screen/) |
 | Bleed, with a TrimBox and a BleedBox on every page | `bleed` on `<document>` or `<section>` | 0.32.0 | [PDF/X, bleed](https://lpdf.io/docs/pdfx/#bleed) |
 | Metadata: title, author, subject, keywords and creator | `<meta>` | 0.24.0 | [All elements](https://lpdf.io/docs/xml/elements/#meta) |
-| The document's language, which a tagged file carries: PDF/UA, and PDF/A at level a since 0.33.0 | `lang` on `<meta>` | 0.32.0 | [PDF/UA](https://lpdf.io/docs/pdfua/#the-attributes) |
+| The document's language, as a language tag such as `en-US`, which every file carries, tagged or not: a read-aloud voice and a screen reader read the text in it. A `lang` that is not a language tag is refused | `lang` on `<meta>` | 0.39.0 | [All elements, meta](https://lpdf.io/docs/xml/elements/#meta) |
 | The creation date, as an ISO 8601 date, or date and time | `createdOn` in the render options | 0.31.0 | [PDF/A, the date](https://lpdf.io/docs/pdfa/#the-date) |
 | Bookmarks, the outline a viewer shows, in 6 levels | `<bookmark>` | 0.25.0 | [Bookmark](https://lpdf.io/docs/doc/layout/bookmark/) |
 | Page labels, so a viewer's page box shows the printed numbers | `page-start`, `page-format`, `page-prefix` on `<section>` | 0.32.0 | [Section, page numbers](https://lpdf.io/docs/doc/section/#page-numbers) |
@@ -62,7 +62,7 @@ A document asks for a standard, for encryption and for linearization in its `<ou
 - Refused: a push button (`the push button 'name' can't be in a PDF/A file yet`), since PDF/A asks a button's appearance to be a set of states, which macOS Preview doesn't draw for a push button, and a barcode's printed digits (`hrt`), drawn in Helvetica.
 - Refused: `encrypt` (`pdfa="2b" and encrypt don't go together`) and `pdfx` on the same `<output>`.
 - Refused at part 2: attachments, since a PDF/A-2 file carries only files that are PDF/A themselves. Part 3 carries files of any kind.
-- Refused at level a: a `lang` that is not a language tag, and a character of Unicode's private use area.
+- Refused at level a: a character of Unicode's private use area.
 - Print and screen content shows everywhere: PDF/A has no switching between the two.
 
 Each error is listed under [PDF/A, errors](https://lpdf.io/docs/pdfa/#errors). Lpdf's tests validate a document at each of the six levels with veraPDF on every change.

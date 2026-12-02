@@ -194,13 +194,14 @@ fn a_document_without_pdfua_is_not_tagged_whatever_its_new_attributes_say() {
         <document><meta title="Report" lang="en"/><section><layout>
         <text role="h1">Report</text><img name="chart" width="40pt" alt="A chart"/>
         </layout></section></document></lpdf>"#;
+    // The language goes in every file, tagged or not, so the bare document says it too.
     let bare = r#"<lpdf version="1"><assets><image name="chart" src="chart.png"/></assets>
-        <document><meta title="Report"/><section><layout>
+        <document><meta title="Report" lang="en"/><section><layout>
         <text>Report</text><img name="chart" width="40pt"/>
         </layout></section></document></lpdf>"#;
-    assert_eq!(render(plain).expect("renders"), render(bare).expect("renders"), "lang, role and alt change nothing");
+    assert_eq!(render(plain).expect("renders"), render(bare).expect("renders"), "role and alt change nothing");
     let pdf = text(&render(plain).expect("renders"));
-    for absent in ["/StructTreeRoot", "/MarkInfo", "/Lang", "pdfuaid"] {
+    for absent in ["/StructTreeRoot", "/MarkInfo", "pdfuaid"] {
         assert!(!pdf.contains(absent), "{absent}");
     }
 }
