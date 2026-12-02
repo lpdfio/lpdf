@@ -487,20 +487,28 @@ pub fn image_format_error(bytes: &[u8]) -> Option<String> {
     ))
 }
 
-/// The color a gray or RGB PNG's `tRNS` chunk makes transparent, as a PDF color key mask: a minimum and a maximum,
-/// the same, for each component. `None` when the PNG has no such chunk, or its chunk does not say one color of the
-/// PNG's depth. The reader checks each decoded sample against it, so the PNG's rows go in as they are.
-fn png_color_key(bytes: &[u8], color_type: u8, bit_depth: u8) -> Option<Vec<i32>> {
+/// The color a gray or RGB PNG's `tRNS` chunk makes transparent, as samples at the PNG's depth: one for gray, three
+/// for RGB. `None` when the PNG has no such chunk, or its chunk does not say one color of the PNG's depth. A render
+/// writes it as a color key (`png_color_key`) and a stamp clears the pixels of that color (`png.rs`).
+pub(crate) fn png_transparent_color(bytes: &[u8], color_type: u8, bit_depth: u8) -> Option<Vec<u16>> {
     let trns = png_chunk(bytes, b"tRNS")?;
     // Each sample is 2 bytes whatever the depth, and at 8 bits only the low byte counts.
-    let samples: Vec<i32> = match (color_type, trns.len()) {
-        (0, 2) | (2, 6) => trns.chunks_exact(2).map(|sample| i32::from(u16::from_be_bytes([sample[0], sample[1]]))).collect(),
+    let samples: Vec<u16> = match (color_type, trns.len()) {
+        (0, 2) | (2, 6) => trns.chunks_exact(2).map(|sample| u16::from_be_bytes([sample[0], sample[1]])).collect(),
         _ => return None,
     };
     if bit_depth == 8 && samples.iter().any(|&sample| sample > 255) {
         return None;
     }
-    Some(samples.into_iter().flat_map(|sample| [sample, sample]).collect())
+    Some(samples)
+}
+
+/// The color a gray or RGB PNG's `tRNS` chunk makes transparent, as a PDF color key mask: a minimum and a maximum,
+/// the same, for each component. The reader checks each decoded sample against it, so the PNG's rows go in as they
+/// are.
+fn png_color_key(bytes: &[u8], color_type: u8, bit_depth: u8) -> Option<Vec<i32>> {
+    let samples = png_transparent_color(bytes, color_type, bit_depth)?;
+    Some(samples.into_iter().flat_map(|sample| [i32::from(sample); 2]).collect())
 }
 
 /// The error of an interlaced PNG, whose rows the engine would embed in the order the file stores them, which is not

@@ -9,19 +9,19 @@ use miniz_oxide::inflate::decompress_to_vec_zlib;
 use crate::{LpdfEngine, RenderEncryption};
 
 /// The pattern of `make.mjs`: 40 by 30 pixels of 16 colors, in blocks of 5 by 5.
-const WIDTH: usize = 40;
-const HEIGHT: usize = 30;
+pub(crate) const WIDTH: usize = 40;
+pub(crate) const HEIGHT: usize = 30;
 const PALETTE: [[u8; 3]; 16] = [
     [0, 0, 0], [255, 255, 255], [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [0, 255, 255], [255, 0, 255],
     [128, 0, 0], [0, 128, 0], [0, 0, 128], [128, 128, 0], [0, 128, 128], [128, 0, 128], [192, 192, 192],
     [128, 128, 128],
 ];
 
-fn index(x: usize, y: usize) -> usize {
+pub(crate) fn index(x: usize, y: usize) -> usize {
     (x / 5 + y / 5 * 3) % 16
 }
 
-fn read(name: &str) -> Vec<u8> {
+pub(crate) fn read(name: &str) -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../test/assets/images/jpeg-png").join(name);
     std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
