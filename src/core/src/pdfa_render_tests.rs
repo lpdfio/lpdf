@@ -591,10 +591,10 @@ fn font_sample(file: &str) -> Vec<u8> {
 
 /// Writes the files `scripts/check-pdfa.mjs` hands to veraPDF and qpdf, when `LPDF_PDFA_OUT` names a folder: the three
 /// fixtures, rendered unlicensed, so that the attribution line is checked too, with their fonts and pictures, each
-/// at its level of part 2 and of part 3, a page in each font of `FONT_SAMPLES`, the Factur-X invoice of
-/// `showcase-facturx.xml`, a PDF/A-3b file that carries files, the PDF/UA fixture at levels 2a and 3a, and stamped
-/// PDF/A files (`stamp_tests::write_pdfa_samples`). Without the variable the test does nothing, so a plain `cargo test`
-/// needs no other tool.
+/// at its level of part 2 and of part 3, the 2b fixture linearized at 2b and at 3b, a page in each font of
+/// `FONT_SAMPLES`, the Factur-X invoice of `showcase-facturx.xml`, a PDF/A-3b file that carries files, the PDF/UA
+/// fixture at levels 2a and 3a, and stamped PDF/A files (`stamp_tests::write_pdfa_samples`). Without the variable the
+/// test does nothing, so a plain `cargo test` needs no other tool.
 #[test]
 fn writes_pdfa_samples_for_the_external_check() {
     let Some(dir) = std::env::var_os("LPDF_PDFA_OUT") else { return };
@@ -605,6 +605,11 @@ fn writes_pdfa_samples_for_the_external_check() {
         let part_3 = level.replace('2', "3");
         let xml = fixture(level).replace(&format!(r#"pdfa="{level}""#), &format!(r#"pdfa="{part_3}""#));
         std::fs::write(dir.join(format!("pdfa-{part_3}.pdf")), render(&xml).expect("renders")).expect("a sample");
+    }
+    // Linearized, at a level of part 2 and of part 3: the linearization pass rewrites the finished file.
+    for level in ["2b", "3b"] {
+        let xml = fixture("2b").replace(r#"pdfa="2b""#, &format!(r#"pdfa="{level}" linearize="true""#));
+        std::fs::write(dir.join(format!("pdfa-{level}-linearized.pdf")), render(&xml).expect("renders")).expect("a sample");
     }
     let (_, invoice) = crate::facturx_render_tests::cases().into_iter().find(|(case, _)| *case == "other-files").expect("a case");
     std::fs::write(dir.join("pdfa-3b-facturx.pdf"), crate::facturx_render_tests::render_case(&invoice)).expect("a sample");

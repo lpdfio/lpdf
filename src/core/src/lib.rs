@@ -283,7 +283,8 @@ impl LpdfEngine {
 
     /// Draw PNG stamps over the pages of an existing PDF, and return the file with them added as an incremental
     /// update: the input, byte for byte, then the images and the pages they change. The original bytes stay as they
-    /// were, so an owner password and its permissions stay, and so does a digital signature's revision.
+    /// were, so an owner password and its permissions stay. The bytes a digital signature signed stay too, but
+    /// Acrobat shows the signature as invalid, since the stamp changes a page after signing.
     ///
     /// `stamps` is a JSON list of stamps, each with an `image`, the name of a PNG loaded with `load_image`, a `page`
     /// scope, a box (`x`, `y`, `anchor`, `width`, `height`, placed as a layer element is) and how the image sits in it
