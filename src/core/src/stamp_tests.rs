@@ -458,6 +458,53 @@ fn a_line_on_a_pdfa_file_is_in_srgb_and_its_link_prints() {
     assert_eq!(doc.get_dictionary(annots[0].as_reference().unwrap()).unwrap().get(b"F").and_then(Object::as_i64).unwrap(), 4);
 }
 
+// ── Transparency ──────────────────────────────────────────────────────────────
+
+/// A PNG with its `tRNS` chunk taken out, and its pixels as they were.
+fn without_trns(bytes: &[u8]) -> Vec<u8> {
+    let mut out = bytes[..8].to_vec();
+    let mut at = 8;
+    while at + 8 <= bytes.len() {
+        let length = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+        let end = at + 12 + length;
+        if &bytes[at + 4..at + 8] != b"tRNS" {
+            out.extend_from_slice(&bytes[at..end]);
+        }
+        at = end;
+    }
+    out
+}
+
+/// The alpha of the one image of `doc` with a soft mask, a byte a pixel, or `None` when no image has one.
+fn soft_mask(doc: &Document) -> Option<Vec<u8>> {
+    let image = doc.objects.values().filter_map(|o| o.as_stream().ok()).find(|s| s.dict.has(b"SMask"))?;
+    let mask = image.dict.get(b"SMask").and_then(Object::as_reference).expect("a reference to the mask");
+    let mask = doc.get_object(mask).and_then(Object::as_stream).expect("the mask");
+    Some(mask.decompressed_content().expect("a FlateDecode mask"))
+}
+
+#[test]
+fn the_transparent_color_of_a_gray_or_rgb_png_is_clear_and_the_same_png_without_trns_is_opaque() {
+    use crate::image_render_tests::{index, read, HEIGHT, WIDTH};
+    let pdf = build(&[LETTER], Resources::OnPage, false, None);
+    let at = json!([{ "image": "i", "page": "1", "x": 72, "y": 72, "width": 40, "height": 30 }]);
+    for name in ["gray-key.png", "gray16-key.png", "rgb-key.png"] {
+        let bytes = read(name);
+        let doc = reopen(&stamped(&pdf, &[("i", bytes.clone())], at.clone()));
+        let alpha = soft_mask(&doc).unwrap_or_else(|| panic!("{name}: a soft mask"));
+        assert_eq!(alpha.len(), WIDTH * HEIGHT, "{name}");
+        for y in 0..HEIGHT {
+            for x in 0..WIDTH {
+                // Pattern index 2 is the transparent color of each (`make.mjs`).
+                let want = if index(x, y) == 2 { 0 } else { 255 };
+                assert_eq!(alpha[y * WIDTH + x], want, "{name}: the alpha at ({x}, {y})");
+            }
+        }
+        let opaque = reopen(&stamped(&pdf, &[("i", without_trns(&bytes))], at.clone()));
+        assert_eq!(images_in(&opaque), 1, "{name} without its tRNS chunk: the image, with no soft mask");
+    }
+}
+
 // ── Errors ────────────────────────────────────────────────────────────────────
 
 fn error(pdf: &[u8], images: &[(&str, Vec<u8>)], stamps: serde_json::Value) -> String {
@@ -500,14 +547,26 @@ fn a_transparent_png_on_a_pdfa_1_file_is_an_error_and_an_opaque_one_is_drawn_in_
     let pdf = build(&[LETTER], Resources::OnPage, false, Some(PDFA_1B));
     let at = json!([{ "image": "i", "page": "1", "x": 72, "y": 72, "width": 40, "height": 40 }]);
     let e = error(&pdf, &[("i", seal(40))], at.clone());
-    assert_eq!(e, "stamp 1: the PNG has transparency, which a PDF/A-1 file can't hold: give it a PNG without an alpha \
-                   channel, flattened onto white");
+    assert_eq!(e, "stamp 1: the PNG has transparency, which a PDF/A-1 file can't hold: give it a PNG without \
+                   transparency, flattened onto white");
     let doc = reopen(&stamped(&pdf, &[("i", deep(40, 40))], at));
     let image = doc.objects.values().filter_map(|o| o.as_stream().ok())
         .find(|s| s.dict.get(b"Subtype").and_then(Object::as_name).is_ok_and(|n| n == b"Image")).expect("the image");
     let space = image.dict.get(b"ColorSpace").and_then(Object::as_array).expect("an ICCBased space");
     assert_eq!(space[0].as_name().unwrap(), b"ICCBased");
     assert_eq!(image.dict.get(b"BitsPerComponent").and_then(Object::as_i64).unwrap(), 8, "16 bits are written at 8");
+}
+
+#[test]
+fn a_png_with_a_transparent_color_on_a_pdfa_1_file_is_the_error_of_a_png_with_transparency() {
+    let pdf = build(&[LETTER], Resources::OnPage, false, Some(PDFA_1B));
+    let at = json!([{ "image": "i", "page": "1", "x": 72, "y": 72, "width": 40, "height": 30 }]);
+    let transparent = error(&pdf, &[("i", seal(40))], at.clone());
+    for name in ["gray-key.png", "gray16-key.png", "rgb-key.png"] {
+        let bytes = crate::image_render_tests::read(name);
+        assert_eq!(error(&pdf, &[("i", bytes.clone())], at.clone()), transparent, "{name}");
+        stamped(&pdf, &[("i", without_trns(&bytes))], at.clone());
+    }
 }
 
 #[test]

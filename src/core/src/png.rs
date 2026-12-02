@@ -4,7 +4,7 @@
 
 use miniz_oxide::inflate::decompress_to_vec_zlib_with_limit;
 
-use crate::pdf::{png_chunk, png_idat_bytes, unfilter_png_rows};
+use crate::pdf::{png_chunk, png_idat_bytes, png_transparent_color, unfilter_png_rows};
 
 const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1A\n";
 
@@ -58,7 +58,9 @@ pub(crate) fn not_png(bytes: &[u8]) -> Option<&'static str> {
     })
 }
 
-/// Decode a PNG of any color type and bit depth the format allows. An interlaced PNG is an error.
+/// Decode a PNG of any color type and bit depth the format allows. Its transparency goes in the alpha: an alpha
+/// channel, the entries of a palette its `tRNS` chunk gives, and the one color that chunk makes transparent in a gray
+/// or RGB PNG, as a render keeps it (`png_transparent_color`). An interlaced PNG is an error.
 pub(crate) fn decode(bytes: &[u8]) -> Result<Png, String> {
     if let Some(kind) = not_png(bytes) {
         return Err(format!("the image is {kind}, and a stamp takes a PNG: convert it to PNG"));
@@ -103,6 +105,8 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Png, String> {
     } else {
         None
     };
+    // Compared with the samples as the file stores them, before 16 bits drop to 8, as the PNG spec says.
+    let transparent = png_transparent_color(bytes, kind, depth);
 
     let colors = if matches!(kind, 0 | 4) { 1 } else { 3 };
     let count = width as usize * height as usize;
@@ -129,7 +133,14 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Png, String> {
                     for c in 0..colors as usize {
                         pixels.push(to_8(at(c)));
                     }
-                    alpha.push(if matches!(kind, 4 | 6) { to_8(at(channels - 1)) } else { 255 });
+                    let keyed = || {
+                        transparent.as_deref().is_some_and(|key| key.iter().enumerate().all(|(c, &k)| at(c) == k))
+                    };
+                    alpha.push(match kind {
+                        4 | 6 => to_8(at(channels - 1)),
+                        _ if keyed() => 0,
+                        _ => 255,
+                    });
                 }
             }
         }
@@ -253,6 +264,35 @@ pub(crate) mod tests {
         let png = decode(&png(2, 1, 4, 3, &[vec![0x10]], &extra)).unwrap();
         assert_eq!(png.pixels, [0, 255, 0, 255, 0, 0]);
         assert_eq!(png.alpha, Some(vec![255, 0]));
+    }
+
+    #[test]
+    fn a_gray_or_rgb_png_clears_the_one_color_its_trns_chunk_names_at_every_depth() {
+        // Two pixels or more of one row, the transparent color among them, and the alpha each gets. At 16 bits a
+        // sample that matches the color's high byte only stays opaque: the color is compared before it drops to 8.
+        let cases: [(u8, u8, u32, Vec<u8>, Vec<u8>, Vec<u8>); 7] = [
+            (0, 1, 4, vec![0b1010_0000], vec![0, 1], vec![0, 255, 0, 255]),
+            (0, 2, 4, vec![0b0001_1011], vec![0, 2], vec![255, 255, 0, 255]),
+            (0, 4, 2, vec![0x5A], vec![0, 10], vec![255, 0]),
+            (0, 8, 2, vec![34, 35], vec![0, 34], vec![0, 255]),
+            (0, 16, 2, vec![0x22, 0x22, 0x22, 0x00], vec![0x22, 0x22], vec![0, 255]),
+            (2, 8, 2, vec![255, 0, 0, 255, 0, 1], vec![0, 255, 0, 0, 0, 0], vec![0, 255]),
+            (2, 16, 2, vec![0xFF, 0xFF, 0, 0, 0, 0, 0xFF, 0, 0, 0, 0, 0], vec![0xFF, 0xFF, 0, 0, 0, 0], vec![0, 255]),
+        ];
+        for (kind, depth, width, row, trns, want) in cases {
+            let png = decode(&png(width, 1, depth, kind, &[row], &[(b"tRNS", trns)])).unwrap();
+            assert_eq!(png.alpha, Some(want), "color type {kind} at {depth} bits");
+            assert_eq!(png.pixels.len(), width as usize * png.colors as usize, "the colors stay as they are");
+        }
+    }
+
+    #[test]
+    fn a_trns_chunk_that_names_no_color_of_the_depth_leaves_the_png_opaque() {
+        // A gray sample past 8 bits in an 8-bit PNG, and a chunk of one sample in an RGB one: the render ignores both.
+        let gray = decode(&png(1, 1, 8, 0, &[vec![34]], &[(b"tRNS", vec![0x01, 34])])).unwrap();
+        assert!(gray.alpha.is_none());
+        let rgb = decode(&png(1, 1, 8, 2, &[vec![34, 0, 0]], &[(b"tRNS", vec![0, 34])])).unwrap();
+        assert!(rgb.alpha.is_none());
     }
 
     #[test]

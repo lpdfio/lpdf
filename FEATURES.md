@@ -466,7 +466,7 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 |---|---|---|
 | `stamp`: PNG images drawn over the pages of a PDF that Lpdf did not make, each in a box on the pages it names | 0.33.0 | [Stamping existing PDFs](https://lpdf.io/docs/stamp/) |
 
-- The image is a PNG, of every color type and bit depth, with the transparency of its alpha channel or of its palette. It is fitted in its box without distortion. Other formats are refused, and so is an interlaced PNG.
+- The image is a PNG, of every color type and bit depth, with the transparency of its alpha channel, of its palette and, since 0.39.0, the transparent color of a gray or RGB PNG. It is fitted in its box without distortion. Other formats are refused, and so is an interlaced PNG.
 - The PDF comes back with an incremental update after its original bytes. A file with an owner password keeps its encryption and permissions, a digital signature stays valid for the revision it signed, a PDF/A file of part 1, 2 or 3 stays PDF/A, and a tagged file stays valid.
 - Refused: an input that is not a PDF, a PDF that needs a password to open, a page the PDF doesn't have, a stamp with no `page`, a box with no `x` and `y` and no `anchor`, a `width` or a `height` of 0, and a PNG with transparency on a PDF/A-1 file.
 - A stamp covers what is under it and removes nothing: it is not a redaction, and it is not a digital signature.

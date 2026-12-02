@@ -194,8 +194,8 @@ pub(crate) fn stamp(pdf: &[u8], stamps: &[Stamp], images: &ImageRegistry, licens
     if pdfa_part == Some(1) {
         if let Some(i) = stamps.iter().position(|s| decoded.iter().any(|(name, png)| *name == s.image && png.alpha.is_some())) {
             return Err(format!(
-                "stamp {}: the PNG has transparency, which a PDF/A-1 file can't hold: give it a PNG without an alpha \
-                 channel, flattened onto white", i + 1,
+                "stamp {}: the PNG has transparency, which a PDF/A-1 file can't hold: give it a PNG without \
+                 transparency, flattened onto white", i + 1,
             ));
         }
     }
