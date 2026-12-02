@@ -1028,6 +1028,175 @@ fn a_negative_value_in_a_stacked_area_is_refused() {
     assert!(error.contains("category 'Jan' has the value -5, and a stacked chart can't hold a negative value"), "{error}");
 }
 
+// ── What each kind uses ───────────────────────────────────────────────────────
+
+/// The kinds in the order of the letters of `USES`, and how an error names each.
+const KINDS: [(&str, &str); 6] = [
+    ("bar", "a bar chart"), ("line", "a line chart"), ("area", "an area chart"), ("pie", "a pie chart"),
+    ("donut", "a donut chart"), ("sparkline", "a sparkline"),
+];
+
+/// Each attribute of a `<chart>` and of its `<category>`, the kinds that use it, a letter each, `B`ar, `L`ine,
+/// `A`rea, `P`ie, `D`onut and `S`parkline, or `-` where the kind refuses it, as it would do nothing there, and a
+/// value to try it with: none for `type`, which each kind sets, and `height`, which each needs. A category's color is
+/// a bar chart's with one series only (`a_category_color_in_a_bar_chart_of_two_series_is_refused`).
+const USES: &[(&str, &str, Option<&str>)] = &[
+    ("chart@type",           "BLAPDS", None),
+    ("chart@direction",      "B-----", Some("horizontal")),
+    ("chart@stacked",        "B-A---", Some("true")),
+    ("chart@width",          "BLAPDS", Some("300pt")),
+    ("chart@height",         "BLAPDS", None),
+    ("chart@prefix",         "BLA---", Some("$")),
+    ("chart@suffix",         "BLA---", Some("%")),
+    ("chart@decimals",       "BLAPD-", Some("1")),
+    ("chart@min",            "BLA--S", Some("-10")),
+    ("chart@max",            "BLA--S", Some("100")),
+    ("chart@thousands-mark", "BLA---", Some(" ")),
+    ("chart@decimal-mark",   "BLAPD-", Some(";")),
+    ("chart@gap",            "BLAPD-", Some("6pt")),
+    ("chart@bar-gap",        "B-----", Some("2pt")),
+    ("chart@category-gap",   "B-----", Some("8pt")),
+    ("chart@legend",         "BLAPD-", Some("top")),
+    ("chart@value-labels",   "BLA---", Some("true")),
+    ("chart@stroke-width",   "-LA--S", Some("2pt")),
+    ("chart@hole",           "----D-", Some("0.5")),
+    ("chart@hole-text",      "----D-", Some("Total")),
+    ("chart@font",           "BLAPD-", Some("Times-Roman")),
+    ("chart@font-size",      "BLAPD-", Some("9pt")),
+    ("chart@color",          "BLAPDS", Some("#333333")),
+    ("chart@alt",            "BLAPDS", Some("Sales")),
+    ("chart@data-source",    "BLAPDS", Some("charts")),
+    ("chart@data-if",        "BLAPDS", Some("show")),
+    ("chart@data-if-not",    "BLAPDS", Some("hide")),
+    ("chart@data-hole-text", "----D-", Some("total")),
+    ("category@label",       "BLAPD-", Some("North")),
+    ("category@color",       "B--PD-", Some("#ff0000")),
+    ("category@data-source", "BLAPDS", Some("rows")),
+    ("category@data-if",     "BLAPDS", Some("show")),
+    ("category@data-if-not", "BLAPDS", Some("hide")),
+    ("category@data-label",  "BLAPD-", Some("name")),
+    ("category@data-color",  "B--PD-", Some("color")),
+];
+
+/// A chart of `kind` of one series, which every kind takes, with `attr` set to `value` on the chart or on its first
+/// category, as XML and, for an attribute that binds no data, as a tree.
+fn chart_with(kind: &str, attr: &str, value: &str) -> (String, Option<serde_json::Value>) {
+    let (element, name) = attr.split_once('@').unwrap_or_default();
+    let on_chart = if element == "chart" { format!(r#" {name}="{value}""#) } else { String::new() };
+    let on_category = if element == "category" { format!(r#" {name}="{value}""#) } else { String::new() };
+    let xml = document(&format!(
+        r#"<chart type="{kind}" height="100pt"{on_chart}><category{on_category}><value>3</value></category><category><value>5</value></category></chart>"#
+    ));
+    if name.starts_with("data-") {
+        return (xml, None);
+    }
+    let mut chart_attrs = serde_json::json!({ "type": kind, "height": "100pt" });
+    let mut category_attrs = serde_json::json!({});
+    let attrs = if element == "chart" { &mut chart_attrs } else { &mut category_attrs };
+    // A tree writes a boolean and a number as JSON does.
+    attrs[name] = serde_json::from_str(value).unwrap_or_else(|_| serde_json::Value::String(value.to_string()));
+    let tree = serde_json::json!({ "type": "chart", "attrs": chart_attrs, "nodes": [
+        { "type": "category", "attrs": category_attrs, "nodes": [{ "type": "value", "nodes": ["3"] }] },
+        { "type": "category", "attrs": {}, "nodes": [{ "type": "value", "nodes": ["5"] }] },
+    ]});
+    (xml, Some(tree))
+}
+
+/// The pages of a document whose layout is `node`, read as a tree.
+fn tree_pages(node: serde_json::Value) -> Result<Vec<RenderPage>, String> {
+    let json = serde_json::json!({ "version": 1, "type": "document", "nodes": [
+        { "type": "section", "nodes": [{ "type": "layout", "nodes": [node] }] },
+    ]});
+    let mut doc = crate::parse::parse_tree(&json.to_string())?;
+    crate::layout::layout_document(&doc.section_layouts())
+}
+
+#[test]
+fn the_table_of_what_each_kind_uses_holds_every_attribute_of_a_chart_and_a_category() {
+    let mut schema: Vec<String> = Vec::new();
+    for (parent, element) in [("layout", "chart"), ("chart", "category")] {
+        let attributes = crate::schema_attrs::attributes_of(parent, element).unwrap_or_else(|| panic!("<{element}>"));
+        schema.extend(attributes.iter().map(|(name, _)| format!("{element}@{name}")));
+    }
+    let mut table: Vec<String> = USES.iter().map(|(attr, _, _)| attr.to_string()).collect();
+    schema.sort();
+    table.sort();
+    assert_eq!(table, schema, "USES lists every attribute of <chart> and <category> in the schema, and no other");
+}
+
+#[test]
+fn each_kind_takes_the_attributes_it_uses_and_refuses_the_others_naming_the_attribute_and_the_kind() {
+    for (attr, uses, value) in USES {
+        let Some(value) = value else { continue };
+        let name = attr.split_once('@').map_or(*attr, |(_, name)| name);
+        let refusal = if attr.starts_with("category@") { format!("{name} on a category is for") } else { format!("{name} is for") };
+        for ((kind, named), letter) in KINDS.iter().zip(uses.chars()) {
+            let (xml, tree) = chart_with(kind, attr, value);
+            let results = std::iter::once(("XML", pages(&xml, None))).chain(tree.map(|tree| ("tree", tree_pages(tree))));
+            for (form, result) in results {
+                match (letter, result) {
+                    ('-', Ok(_)) => panic!("{attr} on {named} as {form} is taken, and the table says it does nothing"),
+                    ('-', Err(error)) => assert!(
+                        error.contains(&refusal) && error.contains(&format!("and this is {named}")),
+                        "{attr} on {named} as {form}: {error}",
+                    ),
+                    (_, Err(error)) => panic!("{attr} on {named} as {form} is refused: {error}"),
+                    (_, Ok(_)) => {}
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_category_color_in_a_bar_chart_of_two_series_is_refused() {
+    let xml = error(r##"<chart type="bar" height="100pt"><series/><series/>
+        <category label="North" color="#ff0000"><value>1</value><value>2</value></category></chart>"##);
+    assert!(
+        xml.contains("color on category 'North' is for a pie or a donut chart, or a bar chart of one series, and this is a bar chart of 2 series"),
+        "{xml}",
+    );
+    let tree = serde_json::json!({ "type": "chart", "attrs": { "type": "bar", "height": "100pt" }, "nodes": [
+        { "type": "series", "attrs": {} }, { "type": "series", "attrs": {} },
+        { "type": "category", "attrs": { "color": "#ff0000" }, "nodes": [
+            { "type": "value", "nodes": ["1"] }, { "type": "value", "nodes": ["2"] },
+        ]},
+    ]});
+    let Err(tree) = tree_pages(tree) else { panic!("refused") };
+    assert!(tree.contains("color on category 1 is for a pie or a donut chart, or a bar chart of one series, and this is a bar chart of 2 series"), "{tree}");
+}
+
+#[test]
+fn a_category_color_from_the_data_in_a_bar_chart_of_two_series_is_refused_by_its_path() {
+    let xml = document(r#"<chart type="bar" height="100pt"><series data-source="series"/>
+        <category data-source="rows" data-label="name" data-color="tint"><value data-source="values" data-value="v">0</value></category></chart>"#);
+    let data = r##"{ "series": [{}, {}], "rows": [{ "name": "North", "tint": "#ff0000", "values": [{ "v": 1 }, { "v": 2 }] }] }"##;
+    let error = pages(&xml, Some(data)).map(|_| ()).expect_err("refused");
+    assert!(
+        error.contains(r#"data-color="tint" on category 'North' is for a pie or a donut chart, or a bar chart of one series, and this is a bar chart of 2 series"#),
+        "{error}",
+    );
+    // One series from the data, and the category's color colors its bar.
+    let one = r##"{ "series": [{}], "rows": [{ "name": "North", "tint": "#ff0000", "values": [{ "v": 1 }] }] }"##;
+    let pages = pages(&xml, Some(one)).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(plot_bars(&pages).into_iter().map(|b| b.4).collect::<Vec<_>>(), ["#ff0000"]);
+}
+
+#[test]
+fn a_category_color_written_in_a_bar_chart_whose_data_gives_two_series_is_refused() {
+    let xml = document(r##"<chart type="bar" height="100pt"><series data-source="series"/>
+        <category label="North" color="#ff0000"><value data-source="values" data-value="v">0</value></category></chart>"##);
+    let error = pages(&xml, Some(r#"{ "series": [{}, {}], "values": [{ "v": 1 }, { "v": 2 }] }"#)).map(|_| ()).expect_err("refused");
+    assert!(error.contains("color on category 'North' is for a pie or a donut chart, or a bar chart of one series, and this is a bar chart of 2 series"), "{error}");
+}
+
+#[test]
+fn a_category_color_from_the_data_of_a_line_is_refused_where_it_is_written() {
+    let xml = document(r#"<chart type="line" height="100pt"><category data-source="rows" data-color="tint"><value>1</value></category></chart>"#);
+    let error = pages(&xml, Some(r##"{ "rows": [{ "tint": "#ff0000" }] }"##)).map(|_| ()).expect_err("refused");
+    assert!(error.contains("<chart> at line 1") && error.contains("data-color on a category is for a pie or a donut chart, or a bar chart of one series, and this is a line chart"), "{error}");
+}
+
 #[test]
 fn a_negative_stroke_width_is_refused() {
     let error = error(r#"<chart type="line" height="100pt" stroke-width="-1pt"><category><value>1</value></category></chart>"#);
@@ -1144,14 +1313,9 @@ fn legend_places_the_legend_of_a_pie_and_none_drops_it() {
 
 #[test]
 fn a_share_is_a_whole_percent_unless_decimals_says_otherwise_and_takes_the_decimal_mark() {
-    let pages = laid_out(&expenses_in("pie", "400pt", r#"decimals="1" thousands-mark="" decimal-mark=",""#));
+    // A pie groups no digits, so its decimal mark can be the comma that groups them on a bar chart.
+    let pages = laid_out(&expenses_in("pie", "400pt", r#"decimals="1" decimal-mark=",""#));
     assert_eq!(texts(&pages), ["Rent 21,6%", "Salaries 73,0%", "Travel 5,4%"]);
-}
-
-#[test]
-fn prefix_and_suffix_are_not_written_around_a_share() {
-    let pages = laid_out(&expenses_in("pie", "400pt", r#"prefix="$" suffix=" USD""#));
-    assert_eq!(texts(&pages), ["Rent 22%", "Salaries 73%", "Travel 5%"]);
 }
 
 #[test]

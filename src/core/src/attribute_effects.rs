@@ -534,9 +534,9 @@ const SLOTS: [&str; 6] = ["xs", "s", "m", "l", "xl", "xxl"];
 const CHART_CATEGORIES: &str = r#"<category label="North"><value>41200</value><value>38900.5</value></category><category label="South"><value>12000</value><value>-3500</value></category>"#;
 /// A chart of two series and its categories.
 const CHART: &str = r#"<series label="Plan"/><series label="Actual"/><category label="North"><value>41200</value><value>38900.5</value></category><category label="South"><value>12000</value><value>-3500</value></category>"#;
-/// A chart of one series with no negative value, which every kind takes: a sparkline, a pie and a donut take no series
-/// and refuse a negative value.
-const CHART_ONE_SERIES: &str = r#"<category label="North"><value>41200</value></category><category label="South"><value>3500</value></category><category label="East"><value>12000</value></category>"#;
+/// A chart of one series with no negative value and no labels, which every kind takes: a sparkline, a pie and a donut
+/// take no series and refuse a negative value, and a sparkline writes no label and refuses one.
+const CHART_ONE_SERIES: &str = r#"<category><value>41200</value></category><category><value>3500</value></category><category><value>12000</value></category>"#;
 /// A chart of two series with no negative value, which a stacked chart refuses.
 const CHART_STACKABLE: &str = r#"<series label="Plan"/><series label="Actual"/><category label="North"><value>41200</value><value>38900.5</value></category><category label="South"><value>12000</value><value>3500</value></category>"#;
 

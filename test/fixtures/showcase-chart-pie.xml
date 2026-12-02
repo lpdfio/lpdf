@@ -32,7 +32,7 @@
     </row>
     <column gap="s" paginate="no">
         <text bold="true">A zero and a missing value draw no slice, and a long label keeps its share</text>
-        <chart type="pie" width="250pt" height="140pt" decimal-mark="," thousands-mark=".">
+        <chart type="pie" width="250pt" height="140pt" decimal-mark=",">
             <category label="Subscriptions and renewals of the whole year"><value>12500</value></category>
             <category label="Refunds"><value>0</value></category>
             <category label="Pending"><value/></category>

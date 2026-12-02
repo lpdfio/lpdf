@@ -6,7 +6,7 @@
 <column gap="xl">
     <column gap="s" paginate="no">
         <text font-size="l" bold="true">Where the money went</text>
-        <chart type="donut" height="170pt" prefix="$" hole-text="$11,100" alt="Expenses by kind, salaries the largest">
+        <chart type="donut" height="170pt" hole-text="$11,100" alt="Expenses by kind, salaries the largest">
             <category label="Rent" color="#1763cf"><value>2400</value></category>
             <category label="Salaries" color="#2f9e44"><value>8100</value></category>
             <category label="Travel" color="#e8590c"><value>600</value></category>
