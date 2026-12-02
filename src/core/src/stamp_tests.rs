@@ -1,13 +1,15 @@
 //! Stamps on whole PDFs: the update after the input's bytes, pages in each form `lopdf` reads, the encryption an
-//! owner password keeps, the errors, the snapshot fixtures, and the stamped PDF/A files `make check-pdfa` hands to
-//! veraPDF. The PDFs stamped are built here with `lopdf`, a ruled page with its corners named upright, so that a
-//! review of the fixtures sees where each stamp landed and which way up; or rendered by Lpdf, or taken from veraPDF's
-//! corpus (`test/stamp/verapdf-corpus`).
+//! owner password keeps, the bytes a signature covers, the errors, the snapshot fixtures, and the stamped PDF/A files
+//! `make check-pdfa` hands to veraPDF. The PDFs stamped are built here with `lopdf`, a ruled page with its corners
+//! named upright, so that a review of the fixtures sees where each stamp landed and which way up; or rendered by Lpdf,
+//! or taken from veraPDF's corpus (`test/stamp/verapdf-corpus`), or signed with a test certificate
+//! (`test/stamp/signed`).
 
 use std::path::{Path, PathBuf};
 
 use lopdf::{dictionary, Document, Object, SaveOptions, Stream};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
 use crate::pdf::ImageRegistry;
 use crate::png::tests::{phys, png};
@@ -397,6 +399,62 @@ fn a_file_with_an_owner_password_keeps_its_encryption_and_its_permissions() {
     }
 }
 
+// ── A signed file ─────────────────────────────────────────────────────────────
+
+/// A file Lpdf rendered and pyHanko signed with a test certificate (`test/stamp/signed`): one approval signature,
+/// which covers the whole file but its own value.
+fn signed() -> Vec<u8> {
+    std::fs::read(test_dir().join("stamp/signed/approval-signature.pdf")).expect("the signed file")
+}
+
+/// The signed file stamped without a license key, so that the update adds a link annotation too.
+fn signed_stamped() -> Vec<u8> {
+    stamped_unlicensed(&signed(), &[("seal", seal(64))], json!([
+        { "image": "seal", "page": "1", "anchor": "bottom-right", "x": -36, "y": -36, "width": 64, "height": 64 },
+    ]))
+}
+
+/// The signature dictionary of a file with one signature: its `/ByteRange` and its `/Contents`, the CMS object.
+fn signature_of(doc: &Document) -> &lopdf::Dictionary {
+    doc.objects.values()
+        .filter_map(|object| object.as_dict().ok())
+        .find(|dict| dict.get(b"Type").and_then(Object::as_name).is_ok_and(|name| name == b"Sig"))
+        .expect("a signature dictionary")
+}
+
+/// The bytes of `pdf` that a `/ByteRange` of `[start, length, start, length]` covers, in order.
+fn covered(pdf: &[u8], range: &[usize]) -> Vec<u8> {
+    range.chunks(2).flat_map(|run| pdf[run[0]..run[0] + run[1]].iter().copied()).collect()
+}
+
+/// The SHA-256 digest a CMS object signed: the value of its `messageDigest` attribute (OID 1.2.840.113549.1.9.4),
+/// a set of one octet string of 32 bytes.
+fn message_digest(cms: &[u8]) -> Vec<u8> {
+    const ATTRIBUTE: [u8; 15] = [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x04, 0x31, 0x22, 0x04, 0x20];
+    let at = cms.windows(ATTRIBUTE.len()).position(|w| w == ATTRIBUTE).expect("a messageDigest attribute");
+    cms[at + ATTRIBUTE.len()..at + ATTRIBUTE.len() + 32].to_vec()
+}
+
+#[test]
+fn a_stamp_on_a_signed_file_leaves_the_bytes_its_signature_covers_as_they_were() {
+    let pdf = signed();
+    let doc = reopen(&pdf);
+    let signature = signature_of(&doc);
+    let range: Vec<usize> = signature.get(b"ByteRange").and_then(Object::as_array).expect("a byte range")
+        .iter().map(|n| n.as_i64().expect("a number") as usize).collect();
+    assert_eq!(range.len(), 4);
+    assert_eq!(range[2] + range[3], pdf.len(), "the signature covers the file to its end");
+    let digest = message_digest(signature.get(b"Contents").and_then(Object::as_str).expect("the CMS object"));
+    assert_eq!(Sha256::digest(covered(&pdf, &range)).to_vec(), digest, "the fixture's signature signs those bytes");
+
+    let out = signed_stamped();
+    assert_eq!(covered(&out, &range), covered(&pdf, &range));
+    assert_eq!(Sha256::digest(covered(&out, &range)).to_vec(), digest, "the bytes still give the digest it signed");
+    let stamped = reopen(&out);
+    assert!(drawn(&stamped, 1).contains("/LpdfStamp0 Do"));
+    assert_eq!(signature_of(&stamped).get(b"ByteRange").ok(), signature.get(b"ByteRange").ok(), "the update leaves the signature be");
+}
+
 // ── Without a license key ─────────────────────────────────────────────────────
 
 /// The text of what a stamp appended to `pdf`.
@@ -752,6 +810,7 @@ stamp_snapshot!(stamp_rotated, "stamp-rotated", rotated());
 stamp_snapshot!(stamp_page_forms, "stamp-page-forms", page_forms());
 stamp_snapshot!(stamp_object_streams, "stamp-object-streams", object_streams());
 stamp_snapshot!(stamp_rc4, "stamp-rc4", rc4());
+stamp_snapshot!(stamp_signed, "stamp-signed", signed_stamped());
 stamp_snapshot!(stamp_without_a_key, "stamp-unlicensed", unlicensed());
 stamp_snapshot!(stamp_pdfa_2b, "stamp-pdfa-2b", pdfa(&crate::pdfa_render_tests::render_fixture("2b"), false));
 stamp_snapshot!(stamp_pdfa_2u, "stamp-pdfa-2u", pdfa(&crate::pdfa_render_tests::render_fixture("2u"), false));
