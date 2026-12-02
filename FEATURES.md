@@ -268,6 +268,7 @@ Which form of color is for what, and the press profile, bleed and print-only con
 - Lpdf does not hyphenate words: see [Section, columns](https://lpdf.io/docs/doc/section/#columns).
 - A word wider than a whole line breaks at the last character that fits.
 - A footnote goes in a `<text>` of the layout. In a table, a region or a `<text-at>` it is refused.
+- A `<text>` holds words, `<span>`, `<code-span>` and `<fn>`, a `<text-at>` words, `<span>` and `<code-span>`, a footnote words and `<span>`, and a span or a code span words only. Any other element in one, such as an HTML `<b>`, `<a>` or `<br/>`, is refused with an error that names it and what the element around it holds (`unknown element in <text>, which holds words, <span>, <code-span> and <fn>`): see [Text, what a text holds](https://lpdf.io/docs/doc/layout/text/#what-a-text-holds).
 - In Markdown, a `$` is text: there is no math. Raw HTML is left out with its words kept, except `<br>` and `<img>`, and an image at a URL is left out. A Markdown nests 31 quotes or 47 list items in one another at most: see [Markdown, how deep it nests](https://lpdf.io/docs/doc/markdown/#how-deep-it-nests).
 
 ## Layout
