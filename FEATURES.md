@@ -250,6 +250,7 @@ Which form of color is for what, and the press profile, bleed and print-only con
 | Justified text in an embedded font, and text measured with each character's own width | 0.30.0 | [Text](https://lpdf.io/docs/doc/layout/text/) |
 | Spans with their own font, color, underline, strikethrough or link | 0.24.0 | [Text, inline spans](https://lpdf.io/docs/doc/layout/text/#inline-spans-for-mixed-styling) |
 | `line-height`, `max-lines` and `ellipsis` | 0.28.0 | [Text, capping a text](https://lpdf.io/docs/doc/layout/text/#capping-a-text) |
+| No-break spaces, U+00A0 (`&#160;`, Markdown's `&nbsp;`) and the narrow U+202F (`&#8239;`): kept, and no line breaks at one | 0.39.0 | [Text, keeping words together](https://lpdf.io/docs/doc/layout/text/#keeping-words-together) |
 | `widows` and `orphans`, from 1 to 10 lines | 0.25.0 | [Text, widows and orphans](https://lpdf.io/docs/doc/layout/text/#widows-and-orphans) |
 | Footnotes, numbered by page, section or document | 0.29.0 | [Footnote](https://lpdf.io/docs/doc/layout/footnote/) |
 | Code blocks and inline code, with `tab-size` from 1 to 16 | 0.30.0 | [Code](https://lpdf.io/docs/doc/layout/code/) |
@@ -259,6 +260,9 @@ Which form of color is for what, and the press profile, bleed and print-only con
   `≤`, `≠` and `≈`. They draw `?` for most other characters, so text in
   another script needs an embedded font: see [Markdown,
   styling](https://lpdf.io/docs/doc/markdown/#styling).
+- A font with no glyph for a no-break space draws it as its space, so
+  PDF/A, PDF/UA and PDF/X don't refuse it as a missing glyph. Helvetica,
+  Times and Courier have none for U+202F, and draw it as their space too.
 - Symbol and ZapfDingbats, the other two of PDF's 14 standard fonts, are not
   supported for text. A document may name them, but Lpdf writes their text
   as Windows-1252 codes, under glyph names the two fonts mostly lack, so

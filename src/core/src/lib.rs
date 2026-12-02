@@ -1069,6 +1069,9 @@ mod attribute_effects;
 mod embedded_font_layout_tests;
 
 #[cfg(test)]
+mod no_break_space_tests;
+
+#[cfg(test)]
 mod font_program_tests;
 
 #[cfg(test)]

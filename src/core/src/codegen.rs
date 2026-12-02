@@ -20,6 +20,7 @@ use roxmltree::{Document, Node, NodeType};
 
 use crate::attr_types::{Constant, Kind, Member};
 use crate::schema_attrs::CONSTANTS;
+use crate::tokens::{collapse_spaces, is_breaking_space};
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
@@ -447,12 +448,6 @@ fn piece_literal(target: Target, text: &str) -> String {
     }
 }
 
-/// Text content as the engine reads it: runs of whitespace are one space and the ends are trimmed, so a
-/// string never spans lines.
-fn collapse_whitespace(raw: &str) -> String {
-    raw.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 /// A piece of the content of a `text`, `text-at`, `code`, `span`, `code-span` or `fn`, as the generators write it.
 enum TextPiece<'a, 'i> {
     /// A string, with the space that separates it from its neighbour at its edge.
@@ -518,23 +513,23 @@ fn text_pieces<'a, 'i>(node: &Node<'a, 'i>) -> Vec<TextPiece<'a, 'i>> {
         match child.node_type() {
             NodeType::Text => {
                 let raw = child.text().unwrap_or("");
-                let words = collapse_whitespace(raw);
+                let words = collapse_spaces(raw);
                 if !words.is_empty() {
-                    let space = raw.starts_with(char::is_whitespace) || prev_ended_space;
+                    let space = raw.starts_with(is_breaking_space) || prev_ended_space;
                     runs.push((Run::Plain(words), space));
                 }
-                prev_ended_space = raw.ends_with(char::is_whitespace);
+                prev_ended_space = raw.ends_with(is_breaking_space);
             }
             NodeType::Element if matches!(child.tag_name().name(), "span" | "code-span") => {
                 let raw: String = child.children().filter(|n| n.is_text()).filter_map(|n| n.text()).collect();
-                if !collapse_whitespace(&raw).is_empty() {
-                    runs.push((Run::Span(child), raw.starts_with(char::is_whitespace) || prev_ended_space));
+                if !collapse_spaces(&raw).is_empty() {
+                    runs.push((Run::Span(child), raw.starts_with(is_breaking_space) || prev_ended_space));
                 }
-                prev_ended_space = raw.ends_with(char::is_whitespace);
+                prev_ended_space = raw.ends_with(is_breaking_space);
             }
             // A footnote has words of its own, in text and spans, and no whitespace of its own reaches the text.
             NodeType::Element if child.tag_name().name() == "fn" => {
-                if child.descendants().any(|n| n.is_text() && !collapse_whitespace(n.text().unwrap_or("")).is_empty()) {
+                if child.descendants().any(|n| n.is_text() && !collapse_spaces(n.text().unwrap_or("")).is_empty()) {
                     runs.push((Run::Span(child), prev_ended_space));
                 }
                 prev_ended_space = false;
@@ -4276,6 +4271,15 @@ mod tests {
         // No boilerplate
         assert!(!out.contains("import"));
         assert!(!out.contains("engine"));
+    }
+
+    #[test]
+    fn a_no_break_space_stays_in_the_words_it_joins() {
+        // The engine keeps it where white space collapses, so the code holds it as the XML does.
+        let xml = "<text>  Weight: 10&#160;kg,\n 1&#8239;234 <span bold=\"true\">&#160;net</span></text>";
+        let opts = CodegenOptions { target: "js".into(), indent: 4 };
+        let out = codegen_fragment(xml, &opts).unwrap();
+        assert!(out.contains("'Weight: 10\u{A0}kg, 1\u{202F}234 '") && out.contains("['\u{A0}net']"), "{out}");
     }
 
     #[test]
