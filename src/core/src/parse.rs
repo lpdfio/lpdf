@@ -2933,23 +2933,98 @@ const NESTED_FOOTNOTE: &str = "a footnote cannot hold another footnote";
 /// The runs of a `<text>` or `<text-at>`: its plain words, a styled run for each `<span>`, and an anchor for each
 /// `<fn>`.
 fn read_text_runs(node: &mut ParsedNode, elem: &roxmltree::Node, tokens: &Tokens) -> Result<(), String> {
-    read_runs(&mut node.text_runs, elem, tokens, true)
+    read_runs(&mut node.text_runs, elem, tokens)
 }
 
-/// Read the mixed content of `elem` into `runs`. `notes` says whether an `<fn>` may stand in it: the words of a
-/// footnote may not hold one.
-fn read_runs(runs: &mut Vec<TextRun>, elem: &roxmltree::Node, tokens: &Tokens, notes: bool) -> Result<(), String> {
-    // Mixed content: text nodes → plain runs; <span> elements → styled runs.
+/// What a `text`, a `text-at`, a footnote, a span and a code span hold besides words: any other element in one is
+/// an error, never dropped with its words. A `text-at` may not hold an `fn` either, which its reader refuses with
+/// a reason of its own (`footnote_not_here`).
+fn inline_children(parent: &str) -> &'static [&'static str] {
+    match parent {
+        "text"    => &["span", "code-span", "fn"],
+        "text-at" => &["span", "code-span"],
+        "fn"      => &["span"],
+        _         => &[],
+    }
+}
+
+/// What a text-like element holds, as its error tells it: `words, <span>, <code-span> and <fn>`, or `only words`.
+fn inline_content(parent: &str, word: &str, name: impl Fn(&str) -> String) -> String {
+    let mut parts = vec![word.to_string()];
+    parts.extend(inline_children(parent).iter().map(|child| name(child)));
+    match parts.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => format!("only {word}"),
+    }
+}
+
+/// The error for an element that `parent`, a text-like element of an XML document, doesn't take.
+fn not_inline_xml(child: &roxmltree::Node, parent: &str) -> String {
+    format!(
+        "<{}>{}: unknown element in <{parent}>, which holds {}",
+        child.tag_name().name(), node_loc(child), inline_content(parent, "words", |name| format!("<{name}>"))
+    )
+}
+
+/// The error for a node that `parent`, a text-like node of a kit tree, doesn't take: one of another type, one with
+/// no type, or a value that is neither a string nor a node, told by its kind so that a large one isn't printed.
+fn not_inline_tree(child: &serde_json::Value, parent: &str) -> String {
+    let holds = inline_content(parent, "strings", |name| format!("'{name}'"));
+    let what = match child {
+        serde_json::Value::Object(_) => match child.get("type").and_then(|v| v.as_str()) {
+            Some(kind) => format!("unknown node type '{kind}'"),
+            None       => "node missing 'type' field".to_string(),
+        },
+        serde_json::Value::Array(_) => "an array, which is not a node,".to_string(),
+        scalar => format!("{scalar}, which is not a node,"),
+    };
+    format!("{what} in '{parent}', which holds {holds}")
+}
+
+/// The words of a `<span>` or a `<code-span>`, which holds nothing else.
+fn span_words(span: &roxmltree::Node) -> Result<String, String> {
+    if let Some(child) = elems(span).next() {
+        return Err(not_inline_xml(&child, span.tag_name().name()));
+    }
+    Ok(span.children().filter(|n| n.is_text()).filter_map(|n| n.text()).collect())
+}
+
+/// The words of a `span` or a `code-span` of a kit tree, whose nodes are strings only.
+fn tree_span_words(span: &serde_json::Value, kind: &str) -> Result<String, String> {
+    let mut words = String::new();
+    for child in span.get("nodes").and_then(|v| v.as_array()).into_iter().flatten() {
+        match child.as_str() {
+            Some(s) => words.push_str(s),
+            None    => return Err(not_inline_tree(child, kind)),
+        }
+    }
+    Ok(words)
+}
+
+/// Read the mixed content of `elem`, a `<text>`, a `<text-at>` or an `<fn>`, into `runs`: its words, and the
+/// elements it takes (`inline_children`). An `<fn>` in a `<text-at>` is read, for its reader to refuse with a
+/// reason; one in an `<fn>` is refused here.
+fn read_runs(runs: &mut Vec<TextRun>, elem: &roxmltree::Node, tokens: &Tokens) -> Result<(), String> {
+    let parent = elem.tag_name().name();
+    let takes = |name: &str| inline_children(parent).contains(&name) || (parent == "text-at" && name == "fn");
     let mut prev_ended_space = false;
     for child in elem.children() {
         if child.is_text() {
             push_plain_run(runs, child.text().unwrap_or(""), &mut prev_ended_space);
-        } else if child.is_element() && child.tag_name().name() == "span" {
-            let raw_span: String = child
-                .children()
-                .filter(|n| n.is_text())
-                .filter_map(|n| n.text())
-                .collect();
+            continue;
+        }
+        if !child.is_element() {
+            continue;
+        }
+        let name = child.tag_name().name();
+        if name == "fn" && parent == "fn" {
+            return Err(format!("<fn>{}: {NESTED_FOOTNOTE}", node_loc(&child)));
+        }
+        if !takes(name) {
+            return Err(not_inline_xml(&child, parent));
+        }
+        if name == "span" {
+            let raw_span = span_words(&child)?;
             let span_text = raw_span.split_whitespace().collect::<Vec<_>>().join(" ");
             if !span_text.is_empty() {
                 let reference = span_reference(&child, &span_text)?;
@@ -2972,24 +3047,17 @@ fn read_runs(runs: &mut Vec<TextRun>, elem: &roxmltree::Node, tokens: &Tokens, n
                 });
             }
             prev_ended_space = raw_span.ends_with(char::is_whitespace);
-        } else if child.is_element() && child.tag_name().name() == "code-span" {
-            let raw_span: String = child
-                .children()
-                .filter(|n| n.is_text())
-                .filter_map(|n| n.text())
-                .collect();
+        } else if name == "code-span" {
+            let raw_span = span_words(&child)?;
             let span_text = raw_span.split_whitespace().collect::<Vec<_>>().join(" ");
             if !span_text.is_empty() {
                 let leading_space = raw_span.starts_with(char::is_whitespace) || prev_ended_space;
                 runs.push(code_span_run(&child, span_text, leading_space, tokens)?);
             }
             prev_ended_space = raw_span.ends_with(char::is_whitespace);
-        } else if child.is_element() && child.tag_name().name() == "fn" {
-            if !notes {
-                return Err(format!("<fn>{}: {NESTED_FOOTNOTE}", node_loc(&child)));
-            }
+        } else {
             let mut words = Vec::new();
-            read_runs(&mut words, &child, tokens, false)?;
+            read_runs(&mut words, &child, tokens)?;
             if words.is_empty() {
                 return Err(format!("<fn>{}: {EMPTY_FOOTNOTE}", node_loc(&child)));
             }
@@ -3041,13 +3109,17 @@ fn tokens_in(text: &str) -> impl Iterator<Item = &str> {
 /// whitespace there: `["$", span("5")]` is `$5`, and `["Total: ", span("5")]` is `Total: 5`. Strings with no span
 /// between them are one text, as they are once written as XML.
 fn read_tree_text_runs(node: &mut ParsedNode, json: &serde_json::Value, tokens: &Tokens) -> Result<(), String> {
-    read_tree_runs(&mut node.text_runs, json, tokens, true)
+    read_tree_runs(&mut node.text_runs, json, tokens)
 }
 
-fn read_tree_runs(runs: &mut Vec<TextRun>, json: &serde_json::Value, tokens: &Tokens, notes: bool) -> Result<(), String> {
+/// Read the nodes of `json`, a `text`, a `text-at` or an `fn` of a kit tree, into `runs`, as `read_runs` reads
+/// the XML.
+fn read_tree_runs(runs: &mut Vec<TextRun>, json: &serde_json::Value, tokens: &Tokens) -> Result<(), String> {
     let Some(children) = json.get("nodes").and_then(|v| v.as_array()) else {
         return Ok(());
     };
+    let parent = json.get("type").and_then(|v| v.as_str()).unwrap_or("text");
+    let takes = |kind: &str| inline_children(parent).contains(&kind) || (parent == "text-at" && kind == "fn");
     let mut prev_ended_space = false;
     let mut text = String::new();
     for child in children {
@@ -3055,20 +3127,20 @@ fn read_tree_runs(runs: &mut Vec<TextRun>, json: &serde_json::Value, tokens: &To
             text.push_str(s);
             continue;
         }
-        let kind = child.get("type").and_then(|v| v.as_str());
-        if !matches!(kind, Some("span" | "fn" | "code-span")) {
-            continue;
+        let kind = child.get("type").and_then(|v| v.as_str()).unwrap_or_default();
+        if kind == "fn" && parent == "fn" {
+            return Err(format!("fn: {NESTED_FOOTNOTE}"));
+        }
+        if !takes(kind) {
+            return Err(not_inline_tree(child, parent));
         }
         if !text.is_empty() {
             push_plain_run(runs, &text, &mut prev_ended_space);
             text.clear();
         }
-        if kind == Some("fn") {
-            if !notes {
-                return Err(format!("fn: {NESTED_FOOTNOTE}"));
-            }
+        if kind == "fn" {
             let mut words = Vec::new();
-            read_tree_runs(&mut words, child, tokens, false)?;
+            read_tree_runs(&mut words, child, tokens)?;
             if words.is_empty() {
                 return Err(format!("fn: {EMPTY_FOOTNOTE}"));
             }
@@ -3076,13 +3148,10 @@ fn read_tree_runs(runs: &mut Vec<TextRun>, json: &serde_json::Value, tokens: &To
             prev_ended_space = false;
             continue;
         }
-        let raw_span: String = child
-            .get("nodes").and_then(|v| v.as_array())
-            .map(|arr| arr.iter().filter_map(|v| v.as_str()).collect())
-            .unwrap_or_default();
+        let raw_span = tree_span_words(child, kind)?;
         let span_text = raw_span.split_whitespace().collect::<Vec<_>>().join(" ");
         let leading_space = raw_span.starts_with(char::is_whitespace) || prev_ended_space;
-        if kind == Some("code-span") {
+        if kind == "code-span" {
             if !span_text.is_empty() {
                 runs.push(code_span_run(&JsonAttrs(child), span_text, leading_space, tokens)?);
             }
@@ -3237,8 +3306,7 @@ fn parse_code(elem: &roxmltree::Node, tokens: &Tokens) -> Result<ParsedNode, Str
         if child.is_text() {
             parts.push(CodePart::Text(child.text().unwrap_or("").to_string()));
         } else if child.tag_name().name() == "span" {
-            let text: String = child.children().filter_map(|n| n.text().filter(|_| n.is_text())).collect();
-            parts.push(CodePart::Span(Box::new(child), text));
+            parts.push(CodePart::Span(Box::new(child), span_words(&child)?));
         } else {
             return Err(not_in_code(child.tag_name().name(), &node_loc(&child)));
         }
@@ -3283,9 +3351,7 @@ fn parse_tree_code(json: &serde_json::Value, tokens: &Tokens) -> Result<ParsedNo
         }
         match child.get("type").and_then(|v| v.as_str()) {
             Some("span") => {
-                let text: String = child.get("nodes").and_then(|v| v.as_array())
-                    .map(|arr| arr.iter().filter_map(|v| v.as_str()).collect())
-                    .unwrap_or_default();
+                let text = tree_span_words(child, "span")?;
                 parts.push(CodePart::Span(Box::new(JsonAttrs(child)), text));
             }
             other => return Err(not_in_code(other.unwrap_or("?"), "")),
@@ -6120,6 +6186,91 @@ mod tests {
             let err = parse_tree(&tree(text)).unwrap_err();
             assert!(err.contains(says), "{text}: {err}");
         }
+    }
+
+    // ── what a text holds ────────────────────────────────────────────────────
+
+    const TEXT_HOLDS: &str = "which holds words, <span>, <code-span> and <fn>";
+    const TREE_TEXT_HOLDS: &str = "which holds strings, 'span', 'code-span' and 'fn'";
+
+    #[test]
+    fn an_element_a_text_does_not_take_is_an_error_that_names_it() {
+        let err = parse(&minimal("<text>Hello <b>world</b></text>")).unwrap_err();
+        assert_eq!(err, format!("<b> at line 1, col 82: unknown element in <text>, {TEXT_HOLDS}"));
+        for (body, tag) in [
+            ("<text>A<br/>B</text>", "<br>"),
+            (r#"<text>See <a href="https://lpdf.io">the site</a></text>"#, "<a>"),
+            ("<text>A<column/></text>", "<column>"),
+            ("<text>A<code>b</code></text>", "<code>"),
+        ] {
+            let err = parse(&minimal(body)).unwrap_err();
+            assert!(err.starts_with(&format!("{tag} at line")) && err.ends_with(&format!("in <text>, {TEXT_HOLDS}")), "{body}: {err}");
+        }
+    }
+
+    #[test]
+    fn an_element_a_text_at_does_not_take_is_an_error_that_names_it() {
+        let err = parse(&layer_document("", r#"<text-at x="0pt" y="0pt">Hello <b>world</b></text-at>"#)).unwrap_err();
+        assert!(err.contains(": <b> at line"), "{err}");
+        assert!(err.ends_with("unknown element in <text-at>, which holds words, <span> and <code-span>"), "{err}");
+    }
+
+    #[test]
+    fn an_element_in_a_span_or_a_code_span_is_an_error_that_names_it() {
+        for (body, tag, parent) in [
+            ("<text><span bold=\"true\">Hello <b>world</b></span></text>", "<b>", "<span>"),
+            ("<text>Run <code-span>cargo <i>test</i></code-span></text>", "<i>", "<code-span>"),
+            ("<text>A<fn>B <span>c<br/></span></fn></text>", "<br>", "<span>"),
+            ("<code>let <span color=\"#c0392b\">x<b>y</b></span> = 1;</code>", "<b>", "<span>"),
+        ] {
+            let err = parse(&minimal(body)).unwrap_err();
+            assert!(err.starts_with(&format!("{tag} at line")), "{body}: {err}");
+            assert!(err.ends_with(&format!("unknown element in {parent}, which holds only words")), "{body}: {err}");
+        }
+        let err = parse(&layer_document("", r#"<text-at x="0pt" y="0pt"><span>A<b>B</b></span></text-at>"#)).unwrap_err();
+        assert!(err.ends_with("unknown element in <span>, which holds only words"), "{err}");
+    }
+
+    #[test]
+    fn an_element_a_footnote_does_not_take_is_an_error_that_names_it() {
+        for (body, tag) in [
+            ("<text>A<fn>B <b>c</b></fn></text>", "<b>"),
+            ("<text>A<fn>B <code-span>c</code-span></fn></text>", "<code-span>"),
+        ] {
+            let err = parse(&minimal(body)).unwrap_err();
+            assert!(err.starts_with(&format!("{tag} at line")), "{body}: {err}");
+            assert!(err.ends_with("unknown element in <fn>, which holds words and <span>"), "{body}: {err}");
+        }
+    }
+
+    #[test]
+    fn a_node_a_text_of_a_kit_tree_does_not_take_is_an_error_that_names_it() {
+        let tree = |text: &str| format!(
+            r#"{{"version":1,"type":"document","attrs":{{}},"nodes":[{{"type":"section","attrs":{{}},"nodes":[
+                {{"type":"layout","attrs":{{}},"nodes":[{text}]}}]}}]}}"#
+        );
+        let err = parse_tree(&tree(r#"{"type":"text","attrs":{},"nodes":["Hello ",{"type":"b","attrs":{},"nodes":["world"]}]}"#)).unwrap_err();
+        assert_eq!(err, format!("unknown node type 'b' in 'text', {TREE_TEXT_HOLDS}"));
+        for (text, says) in [
+            (r#"{"type":"text","attrs":{},"nodes":["A",5]}"#, "5, which is not a node, in 'text', which holds strings, 'span', 'code-span' and 'fn'"),
+            (r#"{"type":"text","attrs":{},"nodes":["A",["B"]]}"#, "an array, which is not a node, in 'text'"),
+            (r#"{"type":"text","attrs":{},"nodes":["A",{"attrs":{},"nodes":["B"]}]}"#, "node missing 'type' field in 'text'"),
+            (r#"{"type":"text","attrs":{},"nodes":[{"type":"span","attrs":{},"nodes":["A",{"type":"b","attrs":{},"nodes":["B"]}]}]}"#, "unknown node type 'b' in 'span', which holds only strings"),
+            (r#"{"type":"text","attrs":{},"nodes":[{"type":"code-span","attrs":{},"nodes":["A",{"type":"i","attrs":{},"nodes":["B"]}]}]}"#, "unknown node type 'i' in 'code-span', which holds only strings"),
+            (r#"{"type":"text","attrs":{},"nodes":["A",{"type":"fn","attrs":{},"nodes":["B",{"type":"code-span","attrs":{},"nodes":["c"]}]}]}"#, "unknown node type 'code-span' in 'fn', which holds strings and 'span'"),
+            (r#"{"type":"code","attrs":{},"nodes":["let ",{"type":"span","attrs":{},"nodes":["x",{"type":"b","attrs":{},"nodes":["y"]}]}]}"#, "unknown node type 'b' in 'span', which holds only strings"),
+        ] {
+            let err = parse_tree(&tree(text)).unwrap_err();
+            assert!(err.contains(says), "{text}: {err}");
+        }
+    }
+
+    #[test]
+    fn a_node_a_text_at_of_a_kit_tree_does_not_take_is_an_error_that_names_it() {
+        let tree = r#"{"version":1,"type":"document","attrs":{},"nodes":[{"type":"section","attrs":{},"nodes":[
+            {"type":"layer","attrs":{},"nodes":[{"type":"text-at","attrs":{"x":"0pt","y":"0pt"},"nodes":["Hello ",{"type":"b","attrs":{},"nodes":["world"]}]}]}]}]}"#;
+        let err = parse_tree(tree).unwrap_err();
+        assert!(err.ends_with("unknown node type 'b' in 'text-at', which holds strings, 'span' and 'code-span'"), "{err}");
     }
 
     #[test]

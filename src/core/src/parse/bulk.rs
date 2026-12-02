@@ -517,7 +517,7 @@ mod tests {
     #[test]
     fn a_kit_tree_has_no_data_for_a_bulk_container() {
         let tree = r#"{"version":1,"type":"document","nodes":[{"type":"section","nodes":[{"type":"layout","nodes":[
-            {"type":"column","attrs":{"bulk":true},"nodes":[{"type":"text","nodes":[{"type":"run","text":"A"}]}]}]}]}]}"#;
+            {"type":"column","attrs":{"bulk":true},"nodes":[{"type":"text","nodes":["A"]}]}]}]}]}"#;
         let error = parse_tree(tree).expect_err("a kit tree binds no data");
         assert_says(&error, "column: a bulk column repeats one text with data-source: it has none");
     }
