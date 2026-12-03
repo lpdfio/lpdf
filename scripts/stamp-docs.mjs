@@ -49,10 +49,11 @@ writeFileSync(out, `${JSON.stringify(stamp, null, 4)}\n`);
 const past = stamp.ahead ? `, ${stamp.ahead} commit${stamp.ahead === 1 ? '' : 's'} past ${release}` : '';
 console.log(`>>> ${out}: engine ${stamp.engine} (${stamp.commit}${past})`);
 
-// The copied engine is dist/pages-web (`make build-pages-engine`), so it should be newer than the last change to
-// the core.
 if (git('status', '--porcelain', '--', 'src/core'))
     console.warn('WARNING: src/core has uncommitted changes, so the stamped commit is not exactly the engine that was built.');
+
+// The copied engine is dist/pages-web (`make build-pages-engine`), so it should be newer than the last change to
+// the core.
 try
 {
     const built = statSync('dist/pages-web/lpdf_bg.wasm').mtimeMs;
