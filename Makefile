@@ -3,9 +3,13 @@ ifeq ($(OS),Windows_NT)
     .SHELLFLAGS := -c
 endif
 
-# Auto-load the local dev public key if LPDF_PUBLIC_KEY is not already set.
-# Requires repos/lpdf-license/keys/public.hex — run `npm start` in repos/lpdf-license/ once to generate it.
-LPDF_PUBLIC_KEY ?= $(shell cat repos/lpdf-license/keys/public.hex 2>/dev/null | tr -d '[:space:]')
+# The public key of the dev pair, which a local build trusts unless LPDF_PUBLIC_KEY is set. The local portal signs
+# license keys with its seed (Products:lpdf:SigningKey in the portal's appsettings.local.json), so a local engine
+# accepts the keys it mints. CI, release and bench builds set LPDF_PUBLIC_KEY from the repository's secret, and an
+# empty value set that way stays empty: only an unset LPDF_PUBLIC_KEY takes the dev key. The engine that build-pages
+# and dev-pages copy into the pages tree trusts no key (build-pages-engine).
+LPDF_DEV_PUBLIC_KEY := 79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664
+LPDF_PUBLIC_KEY ?= $(LPDF_DEV_PUBLIC_KEY)
 export LPDF_PUBLIC_KEY
 
 # The lpdf.io site, checked out under repos/, and the portal UI outside this repo that builds its bundles.
@@ -21,7 +25,7 @@ PORTAL_UI_DIR ?= ../codesense/portal/ui
         build-all test-all example-all \
         example-node example-dotnet example-php example-python example-java \
         clone-adapters sync-license check-license \
-        build-portal-ui build-pages-demo build-pages build-pages-docs check-pages-docs stamp-pages-docs dev-pages meta-pages \
+        build-portal-ui build-pages-demo build-pages-engine build-pages build-pages-docs check-pages-docs stamp-pages-docs dev-pages meta-pages \
         sync-examples check-examples-sync sync-invoice-map check-invoice-map-sync build-demo-viewer \
         rc-next rc-check rc-vsix package-stats
 
@@ -500,7 +504,7 @@ clean-wasm:
 	@echo ">>> Cleaning WASM artifacts..."
 	@echo ""
 	cargo clean --manifest-path src/core/Cargo.toml
-	rm -rf dist/node dist/web
+	rm -rf dist/node dist/web dist/pages-web
 
 clean-wasi:
 	@echo ""
@@ -808,18 +812,28 @@ check-pages-docs:
 	cd "$(PAGES_DIR)/docs-site" && $(if $(wildcard repos/lpdf-js/dist/index.js),LPDF_SDK_DIR="$(abspath repos/lpdf-js)" )npm run check
 
 # ── Pages asset sync ──────────────────────────────────────────────────────────
-# Copies the browser WASM build and the demo bundle+assets into the pages asset tree.
+# The engine copy of the pages tree, built with no trusted key, so it accepts no license key. lpdf-pages tracks the
+# copy that build-pages and dev-pages write there and deploys it to lpdf.io, where an engine that trusts the dev pair
+# would accept keys signed with the portal tests' seed. The demo and the docs pass no license key.
+build-pages-engine:
+	@echo ""
+	@echo "-------------------------------"
+	@echo ">>> Building the pages' WASM (web, no trusted key)..."
+	@echo ""
+	LPDF_PUBLIC_KEY= wasm-pack build src/core --target web --out-dir ../../dist/pages-web
+
+# Copies the pages' engine and the demo bundle+assets into the pages asset tree.
 # The portal bundles are already in place: build-portal-ui writes them there.
 # It ends by stamping the docs with this core and rendering their examples with the refreshed engine,
 # so an engine change that breaks one fails here, and the docs get fixed in the same change.
-build-pages: build-portal-ui sync-examples sync-invoice-map build-demo-viewer build-pages-demo
+build-pages: build-pages-engine build-portal-ui sync-examples sync-invoice-map build-demo-viewer build-pages-demo
 	@echo ""
 	@echo "-------------------------------"
 	@echo ">>> Copying pages assets..."
 	@echo ""
 	@test -d "$(PAGES_DIR)/www" || (echo "ERROR: pages checkout not found at $(PAGES_DIR)" && exit 1)
-	cp dist/web/lpdf.js "$(PAGES_DIR)/ui/demo/lpdf-web.js" && \
-	cp dist/web/lpdf_bg.wasm "$(PAGES_DIR)/ui/demo/lpdf_bg.wasm" && \
+	cp dist/pages-web/lpdf.js "$(PAGES_DIR)/ui/demo/lpdf-web.js" && \
+	cp dist/pages-web/lpdf_bg.wasm "$(PAGES_DIR)/ui/demo/lpdf_bg.wasm" && \
 	echo ">>> $(PAGES_DIR)/ui/demo WASM updated." && \
 	rm -rf tmp/lpdf-demo && mkdir -p tmp/lpdf-demo && \
 	cp -r "$(PAGES_DIR)/ui/demo/." tmp/lpdf-demo/ && \
@@ -842,7 +856,7 @@ build-pages: build-portal-ui sync-examples sync-invoice-map build-demo-viewer bu
 # bundles are copied over the committed ones.  Use this to test pages locally.
 # Do NOT commit the output — run make build-pages before committing to restore
 # sentinel values for CI deployment.
-dev-pages: sync-examples sync-invoice-map build-demo-viewer
+dev-pages: build-pages-engine sync-examples sync-invoice-map build-demo-viewer
 	@test -d "$(PAGES_DIR)/www" || (echo "ERROR: pages checkout not found at $(PAGES_DIR)" && exit 1)
 	cd "$(PORTAL_UI_DIR)" && npm run build
 	cd "$(PAGES_DIR)/ui" && npm run build
@@ -854,8 +868,8 @@ dev-pages: sync-examples sync-invoice-map build-demo-viewer
 	echo ">>> $(PAGES_DIR)/www/assets/js/lpdf-pages*.js updated." && \
 	cp "$(PORTAL_UI_DIR)/dist/lpdf-docs.js" "$(PAGES_DIR)/www/assets/js/lpdf-docs.js" && \
 	echo ">>> $(PAGES_DIR)/www/assets/js/lpdf-docs.js updated." && \
-	cp dist/web/lpdf.js "$(PAGES_DIR)/ui/demo/lpdf-web.js" && \
-	cp dist/web/lpdf_bg.wasm "$(PAGES_DIR)/ui/demo/lpdf_bg.wasm" && \
+	cp dist/pages-web/lpdf.js "$(PAGES_DIR)/ui/demo/lpdf-web.js" && \
+	cp dist/pages-web/lpdf_bg.wasm "$(PAGES_DIR)/ui/demo/lpdf_bg.wasm" && \
 	echo ">>> $(PAGES_DIR)/ui/demo WASM updated." && \
 	rm -rf tmp/lpdf-demo && mkdir -p tmp/lpdf-demo && \
 	cp -r "$(PAGES_DIR)/ui/demo/." tmp/lpdf-demo/ && \
