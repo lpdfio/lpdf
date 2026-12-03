@@ -39,17 +39,16 @@
 //!
 //! Rotation procedure:
 //!
-//! 1. Generate a new keypair with `npm start` in `repos/lpdf-license/`.
+//! 1. Generate a new keypair in the portal, whose seed signs the keys it issues.
 //! 2. Prepend the new hex key to `LPDF_PUBLIC_KEY` (comma-separated).
 //! 3. Rebuild and deploy the binary.
 //! 4. Reissue tokens to customers (signed with the new private key).
 //! 5. After the grace period remove the old key, rebuild, and deploy again.
 //!
 //! # Local test setup
-//! Run `npm start` inside `repos/lpdf-license/` once to auto-generate a keypair.
-//! The server prints a hex string — set it as `LPDF_PUBLIC_KEY` in your
-//! shell and rebuild.  See `build.rs` for full instructions.
-//! The server's `keys/private.hex` is gitignored; never commit it.
+//! `make build-*` trusts the dev pair's public key (`LPDF_DEV_PUBLIC_KEY` in
+//! the Makefile) unless `LPDF_PUBLIC_KEY` is set. The local portal signs
+//! with the dev pair's seed, which is never committed. See `build.rs`.
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use ed25519_dalek::{Signature, VerifyingKey, Verifier};

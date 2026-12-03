@@ -12,8 +12,8 @@
 //! ];
 //! ```
 //!
-//! This file is `include!`d by `src/license.rs`, keeping the key out of
-//! version control entirely.
+//! This file is `include!`d by `src/license.rs`. A release build takes the
+//! key from the `LPDF_PUBLIC_KEY` secret, so no source file holds it.
 //!
 //! # Multiple keys / rotation
 //!
@@ -24,10 +24,11 @@
 //!
 //! # Local development
 //!
-//! Run `npm start` inside `repos/lpdf-license/` once to generate a dev keypair.
-//! The server prints a hex string — set it in your shell:
-//!
-//!   export LPDF_PUBLIC_KEY=$(cat repos/lpdf-license/keys/public.hex)
+//! The Makefile sets `LPDF_PUBLIC_KEY` to the dev pair's public key
+//! (`LPDF_DEV_PUBLIC_KEY`) when it is unset, so `make build-wasi` needs
+//! nothing more. The local portal signs license keys with the dev pair's
+//! seed, so a local engine accepts them. A `cargo` command run outside the
+//! Makefile takes the key from the shell.
 //!
 //! # CI / GitHub Actions
 //!
@@ -53,9 +54,9 @@ fn main() {
             ┌────────────────────────────────────────────────────────────────────────┐\n\
             │  LPDF_PUBLIC_KEY is not set.                                           │\n\
             │                                                                        │\n\
-            │  For local development:                                                │\n\
-            │    cd repos/lpdf-license && npm start                                  │\n\
-            │    export LPDF_PUBLIC_KEY=$(cat repos/lpdf-license/keys/public.hex)    │\n\
+            │  For local development, build through the Makefile, which sets the     │\n\
+            │  dev pair's key:                                                       │\n\
+            │    make build-wasi                                                     │\n\
             │                                                                        │\n\
             │  For CI / GitHub Actions, add to your workflow step:                   │\n\
             │    env:                                                                │\n\

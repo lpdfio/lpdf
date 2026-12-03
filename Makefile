@@ -3,9 +3,12 @@ ifeq ($(OS),Windows_NT)
     .SHELLFLAGS := -c
 endif
 
-# Auto-load the local dev public key if LPDF_PUBLIC_KEY is not already set.
-# Requires repos/lpdf-license/keys/public.hex — run `npm start` in repos/lpdf-license/ once to generate it.
-LPDF_PUBLIC_KEY ?= $(shell cat repos/lpdf-license/keys/public.hex 2>/dev/null | tr -d '[:space:]')
+# The public key of the dev pair, which a local build trusts unless LPDF_PUBLIC_KEY is set. The local portal signs
+# license keys with its seed (Products:lpdf:SigningKey in the portal's appsettings.local.json), so a local engine
+# accepts the keys it mints. CI, release and bench builds set LPDF_PUBLIC_KEY from the repository's secret, and an
+# empty value set that way stays empty: only an unset LPDF_PUBLIC_KEY takes the dev key.
+LPDF_DEV_PUBLIC_KEY := 79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664
+LPDF_PUBLIC_KEY ?= $(LPDF_DEV_PUBLIC_KEY)
 export LPDF_PUBLIC_KEY
 
 # The lpdf.io site, checked out under repos/, and the portal UI outside this repo that builds its bundles.
