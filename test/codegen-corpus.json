@@ -295,7 +295,7 @@
     {"id":"meta@subject=Subject","xml":"<lpdf version=\"1\"><document><meta subject=\"Subject\"/><section><layout><text>Alpha</text></layout></section></document></lpdf>"},
     {"id":"meta@keywords=key words","xml":"<lpdf version=\"1\"><document><meta keywords=\"key words\"/><section><layout><text>Alpha</text></layout></section></document></lpdf>"},
     {"id":"meta@creator=Creator","xml":"<lpdf version=\"1\"><document><meta creator=\"Creator\"/><section><layout><text>Alpha</text></layout></section></document></lpdf>"},
-    {"id":"meta@lang=de-CH","xml":"<lpdf version=\"1\"><assets><font name=\"custom\" src=\"custom.ttf\"/></assets><document font=\"custom\"><meta title=\"T\" lang=\"de-CH\"/><output pdfua=\"1\"/><section><layout><text>Lpdf</text></layout></section></document></lpdf>"},
+    {"id":"meta@lang=de-CH","xml":"<lpdf version=\"1\"><document><meta lang=\"de-CH\"/><section><layout><text>Alpha</text></layout></section></document></lpdf>"},
     {"id":"output@encrypt=aes-256","xml":"<lpdf version=\"1\"><assets><font name=\"custom\" src=\"custom.ttf\"/></assets><document font=\"custom\"><output encrypt=\"aes-256\"/><section><layout><text>Lpdf</text></layout></section></document></lpdf>"},
     {"id":"output@encrypt=rc4-128","xml":"<lpdf version=\"1\"><assets><font name=\"custom\" src=\"custom.ttf\"/></assets><document font=\"custom\"><output encrypt=\"rc4-128\"/><section><layout><text>Lpdf</text></layout></section></document></lpdf>"},
     {"id":"output@allow=all","xml":"<lpdf version=\"1\"><assets><font name=\"custom\" src=\"custom.ttf\"/></assets><document font=\"custom\"><output encrypt=\"aes-256\" allow=\"all\"/><section><layout><text>Lpdf</text></layout></section></document></lpdf>"},

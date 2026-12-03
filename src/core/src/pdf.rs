@@ -3843,13 +3843,16 @@ fn assemble_pdf(
         if !ocg_ids.is_empty() {
             write_oc_properties(&mut cat, &ocg_ids, pdfx.is_some());
         }
-        // A tagged PDF: the structure, the language a screen reader reads it in, and the title shown in place of the
-        // file name (ISO 14289-1, 7.1 and 7.2).
-        if let Some(structure) = &structure {
+        // A tagged PDF: the structure, and the title shown in place of the file name (ISO 14289-1, 7.1). Every file
+        // that says its language carries it, which a read-aloud voice or a screen reader reads the text in (ISO
+        // 32000-1, 14.9.2.1; ISO 14289-1, 7.2). It goes between the two, which keeps a tagged file as it was written.
+        if structure.is_some() {
             cat.mark_info().marked(true);
-            if !meta.lang.is_empty() {
-                cat.lang(TextStr(&meta.lang));
-            }
+        }
+        if !meta.lang.is_empty() {
+            cat.lang(TextStr(&meta.lang));
+        }
+        if let Some(structure) = &structure {
             cat.pair(Name(b"StructTreeRoot"), structure.root);
             cat.viewer_preferences().display_doc_title(true);
         }
@@ -4888,7 +4891,7 @@ pub fn render_pdf(
             level, output.pdfa_by_invoice, pages, &fonts, &sorted_font_names, font_defs, &used_gradients, &spot_use, &fields,
         )?;
         if level.tagged() {
-            refuse_for_level_a(level, meta, pages)?;
+            refuse_for_level_a(level, pages)?;
         }
     }
     if let Some(part) = standards.pdfua {
@@ -5008,19 +5011,13 @@ fn refuse_for_pdfa(
 }
 
 /// Refuse what a PDF/A file of level a cannot hold beyond the other levels, where only the author can change it: a
-/// `lang` that is not a language tag, which the catalog's `Lang` must be (ISO 19005-2, 6.7.4), and a character of
-/// Unicode's private use area, which means only what its font draws, so the file gives it replacement text
-/// (`ActualText`, 6.2.11.7.3), which the engine doesn't write. The rest of what level a asks, the tagged structure, the
-/// engine writes itself. PDF/UA's own checks, such as an `alt` on every image, run only with `pdfua` (`pdfua::check`).
-fn refuse_for_level_a(level: PdfA, meta: &Meta, pages: &[RenderPage]) -> Result<(), String> {
+/// character of Unicode's private use area, which means only what its font draws, so the file gives it replacement
+/// text (`ActualText`, ISO 19005-2, 6.2.11.7.3), which the engine doesn't write. The rest of what level a asks, the
+/// tagged structure and a `Lang` that is a language tag (6.7.4), the engine writes itself, and refuses any other
+/// `lang` when the document is read, whatever the file. PDF/UA's own checks, such as an `alt` on every image, run only
+/// with `pdfua` (`pdfua::check`).
+fn refuse_for_level_a(level: PdfA, pages: &[RenderPage]) -> Result<(), String> {
     let refuse = |reason: String| Err(format!("<output pdfa=\"{}\">: {reason}", level.attribute()));
-    if !meta.lang.is_empty() && !crate::pdfua::is_language_tag(&meta.lang) {
-        return refuse(format!(
-            "lang '{}' is not a language tag, and a tagged PDF/A file says its language with one: give one such as \
-            en, en-US or de-CH, or leave lang out",
-            meta.lang
-        ));
-    }
     for page in pages {
         if let Some(reason) = first_in(&page.nodes, &mut private_use_refusal) {
             return refuse(format!(

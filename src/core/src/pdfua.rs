@@ -53,9 +53,10 @@ pub(crate) fn check_permissions(part: PdfUa, permissions: Permissions) -> Result
 }
 
 /// Check what a PDF/UA document must say before it is laid out: a title, which a reader shows in place of the file
-/// name (7.1), the language of its text as a language tag (7.2), an `alt` on every image, barcode and chart of the
-/// flow, a first heading of h1 and headings that skip no level on the way down (7.4.2), and no form field, which a
-/// PDF/UA file holds as a Form element of its structure, and the engine does not write one.
+/// name (7.1), the language of its text (7.2), whose tag is checked for every file when `<meta>` is read, an `alt` on
+/// every image, barcode and chart of the flow, a first heading of h1 and headings that skip no level on the way down
+/// (7.4.2), and no form field, which a PDF/UA file holds as a Form element of its structure, and the engine does not
+/// write one.
 pub(crate) fn check(part: Option<PdfUa>, meta: &Meta, sections: &[SectionLayout]) -> Result<(), String> {
     let Some(part) = part else { return Ok(()) };
     if meta.title.trim().is_empty() {
@@ -65,10 +66,6 @@ pub(crate) fn check(part: Option<PdfUa>, meta: &Meta, sections: &[SectionLayout]
     if meta.lang.is_empty() {
         return Err(refusal(part, "a PDF/UA file says the language of its text, which a screen reader reads it in: \
             add lang to <meta>, such as lang=\"en-US\""));
-    }
-    if !is_language_tag(&meta.lang) {
-        return Err(refusal(part, &format!("lang '{}' is not a language tag: give one such as en, en-US or \
-            de-CH", meta.lang)));
     }
     let mut last_level = 0;
     for section in sections {
@@ -199,8 +196,6 @@ mod tests {
         assert!(no_title.starts_with("<output pdfua=\"1\">") && no_title.contains("add title to <meta>"), "{no_title}");
         let no_lang = check_xml(r#"title="T""#, "<text>x</text>").unwrap_err();
         assert!(no_lang.contains("add lang to <meta>"), "{no_lang}");
-        let bad_lang = check_xml(r#"title="T" lang="english language""#, "<text>x</text>").unwrap_err();
-        assert!(bad_lang.contains("'english language' is not a language tag"), "{bad_lang}");
     }
 
     #[test]

@@ -124,8 +124,8 @@ fn strings(id: &str, name: &str) -> Option<&'static [&'static str]> {
         ("profile@name", &["renamed"]),
         ("profile@ref", &["other"]),
         ("barcode@data", &["Another payload"]),
-        // What PDF/UA reads: the subjects of a PDF/UA document set a first value, which these change.
         ("meta@lang", &["de-CH"]),
+        // What PDF/UA reads: the subjects of a PDF/UA document set a first value, which these change.
         ("img@alt", &["The company's logo", ""]),
         ("barcode@alt", &["QR code to pay this invoice", ""]),
         ("layer@alt", &["A map of the cities"]),
@@ -712,9 +712,6 @@ fn subjects() -> Vec<Subject> {
         // PDF/UA: the attributes a tagged PDF reads, which a document without pdfua ignores.
         Subject::new("output", |a, _| pdfua("", r#"title="T" lang="en""#, &format!("<output {a}/>"), "<text>Lpdf</text>", ""))
             .only(&["pdfua"]),
-        Subject::new("meta", |a, _| pdfua("", &format!(r#"title="T" {a}"#), PDFUA, "<text>Lpdf</text>", ""))
-            .only(&["lang"])
-            .base(&[("lang", "en")]),
         // After an h1, as the headings of a PDF/UA document start at it: only h1 and h2 render.
         Subject::new("text", |a, _| pdfua("", PDFUA_META, PDFUA, &format!(r#"<text role="h1">Lpdf</text><text {a}>Lpdf</text>"#), ""))
             .only(&["role"]),

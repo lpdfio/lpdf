@@ -400,8 +400,8 @@ pub struct Meta {
     pub subject: String,
     pub keywords: String,
     pub creator: String,
-    /// The language the document is written in, as a language tag such as `en-US`: `/Lang` in a PDF/UA file, which
-    /// a screen reader reads it in. Empty when the document doesn't say.
+    /// The language the document is written in, as a language tag such as `en-US`: `/Lang` in the catalog of every
+    /// file, which a read-aloud voice or a screen reader reads it in. Empty when the document doesn't say.
     pub lang: String,
 }
 
@@ -1704,7 +1704,9 @@ pub fn parse_with(xml: &str, resources: &Resources) -> Result<Document, String> 
                 let mut sections_xml: Vec<Section> = Vec::new();
                 for doc_child in elems(&child) {
                     match doc_child.tag_name().name() {
-                        "meta" => meta = parse_meta(&doc_child),
+                        "meta" => {
+                            meta = parse_meta(&doc_child).map_err(|e| format!("<meta>{}: {e}", node_loc(&doc_child)))?;
+                        }
                         "output" => {
                             output = parse_output(
                                 doc_child.attribute("encrypt"), doc_child.attribute("allow"), doc_child.attribute("pdfa"),
@@ -2194,15 +2196,26 @@ fn parse_output(
     })
 }
 
-fn parse_meta(elem: &roxmltree::Node) -> Meta {
-    Meta {
+fn parse_meta(elem: &roxmltree::Node) -> Result<Meta, String> {
+    let lang = opt_attr(elem, "lang");
+    check_lang(&lang)?;
+    Ok(Meta {
         title: opt_attr(elem, "title"),
         author: opt_attr(elem, "author"),
         subject: opt_attr(elem, "subject"),
         keywords: opt_attr(elem, "keywords"),
         creator: opt_attr(elem, "creator"),
-        lang: opt_attr(elem, "lang"),
+        lang,
+    })
+}
+
+/// Refuse a `lang` that is not a language tag, which the catalog's `/Lang` must be (ISO 32000-1, 14.9.2.1). Every file
+/// writes it, so the check is the same for every file. Empty is a document that doesn't say.
+fn check_lang(lang: &str) -> Result<(), String> {
+    if lang.is_empty() || crate::pdfua::is_language_tag(lang) {
+        return Ok(());
     }
+    Err(format!("lang '{lang}' is not a language tag: give one such as en, en-US or de-CH, or leave lang out"))
 }
 
 
@@ -4739,6 +4752,7 @@ pub fn parse_tree_with(json: &str, resources: &Resources) -> Result<Document, St
     } else {
         Meta::default()
     };
+    check_lang(&meta.lang).map_err(|e| format!("document meta: {e}"))?;
 
     // ── Output ────────────────────────────────────────────────────────────────
     let output = match attrs.get("output").and_then(|v| v.as_object()) {

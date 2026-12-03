@@ -249,15 +249,12 @@ fn a_private_use_character_renders_at_the_other_levels_and_with_pdfua_alone() {
 }
 
 #[test]
-fn a_lang_that_is_not_a_language_tag_is_an_error_at_level_a_only() {
+fn a_lang_that_is_not_a_language_tag_is_an_error_at_every_level() {
     let xml = document("", "<text>A</text>").replace("<output ", r#"<meta lang="english language"/><output "#);
-    for level in ["2a", "3a"] {
+    for level in ["2a", "2b", "2u", "3a", "3b", "3u"] {
         let error = refused(&at_level(&xml, level));
-        assert!(error.starts_with(&format!(r#"<output pdfa="{level}">"#)), "{error}");
-        assert!(error.contains("lang 'english language' is not a language tag") && error.contains("leave lang out"), "{error}");
-    }
-    for level in ["2b", "2u", "3b", "3u"] {
-        render(&at_level(&xml, level)).unwrap_or_else(|e| panic!("{level}: {e}"));
+        assert!(error.starts_with("<meta>"), "{level}: {error}");
+        assert!(error.contains("lang 'english language' is not a language tag") && error.contains("leave lang out"), "{level}: {error}");
     }
 }
 
