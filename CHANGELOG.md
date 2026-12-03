@@ -1,5 +1,76 @@
 # Changelog
 
+## v0.39.0 — 2026-12-03
+### Charts
+- A `<chart>` element draws a chart from numbers, written like a table: each `<series>` is a column, each `<category>` a row and each `<value>` a cell. A chart of one series needs no `<series>`. It takes room in the flow as an image does, never splits across pages, and in a tagged document is a figure with its `alt`
+- Six kinds, set with `type`: `bar`, vertical or horizontal (`direction`), side by side or `stacked`; `line`; `area`, stacked too; `sparkline`, a small line with no axis for a table cell; `pie`; and `donut`
+- The axis of bars and areas starts at zero, and a line's fits its values. It runs in about five round steps, and `min` and `max` widen it. `prefix`, `suffix`, `decimals`, `thousands-mark` and `decimal-mark` write the numbers, and `value-labels` writes each value on the chart
+- A missing value, an empty `<value/>` or `null` in the data, breaks a line, counts as zero in a stacked area, and draws no slice in a pie
+- A pie's or a donut's legend gives each slice's share as a percent, `Rent 22%`. `hole` sets a donut's hole, from `0.1` to `0.9` of its size, and `hole-text` writes a text in it, such as a total
+- The series take a palette of eight colors, or their own `color`. A slice of a pie or a donut, and a bar of a bar chart of one series, take their category's `color`
+- `legend` puts the legend at the right, under or above the chart, or drops it. `gap`, `bar-gap`, `category-gap` and `stroke-width` set the spacing and the width of the lines. A category label too wide for its room wraps onto three lines, then ends in an ellipsis, and under a line or an area the labels skip to every 2nd, 3rd or 5th when they don't all fit
+- Data binding: `data-source` repeats categories, series and values, the new `data-label` sets a label from the data, `data-color` a color, and `data-hole-text` a donut's text
+- A chart holds 10,000 categories and 100 series, counted after the data is bound, and a value is 10^15 at most either side of zero. Past either is an error that names the limit
+- An attribute its kind doesn't use is an error that names the attribute and the kind: `prefix is for a bar, a line or an area chart, and this is a donut chart`. So is a value that is not a plain number, a category with the wrong count of values, and a negative value in a stacked chart, a pie or a donut
+- Every SDK builds a chart in code with `L.chart`, `LChart.series`, `LChart.category` and `LChart.value`, and has the constants `ChartType`, `ChartDirection` and `ChartLegend`. Generate Code writes them
+
+### Forms
+- **Breaking:** a radio button needs a `group` and a `value`, and without either it is an error that names it: `the radio button 'x' has no group: give the buttons of one choice the same group, such as group="plan"`. A radio button with no group was never written to the file, and buttons with no value turned on together
+- **Breaking:** `background` and `border` on a radio button are errors, since a radio button draws a circle. `label` is an error on any field but a push button, the only one that shows it
+- **Breaking:** `value="Off"` on a checkbox or a radio button is an error: a PDF keeps `Off` for the state that isn't checked
+- **Breaking:** under PDF/UA, a form field in a header or a footer is refused, as one in the flow is
+- A form field is set in the font of the document or of the box around it, where it was always Helvetica. A text field a user can type in embeds its font whole, so a viewer can draw any character typed into it. The other kinds embed a subset
+- A form can be PDF/A: text fields, dropdowns, checkboxes and radio buttons are carried when they are set in an embedded font. A field in a built-in font, a value with a character its font has no glyph for, and a push button are refused under PDF/A
+- A text field's value and a dropdown's chosen value are drawn in the field, so Chrome's PDF viewer shows them without a click
+- A push button with `action-url` posts the form to that URL as a web form (`application/x-www-form-urlencoded`). The URL was written where a viewer didn't look for it, so the button sent nothing
+- A checked checkbox posts its `value`, or `Yes` without one
+- `required` or `readonly` on any radio button of a group makes the group required or read-only
+- A push button draws its `border`
+
+### Validation
+- **Breaking:** a data attribute an element doesn't take is an error that names it and lists those it takes: `unknown attribute 'data-vlaue' — expected data-color, data-value, data-source, data-if, data-if-not`. A misspelt one was read as if it were not written. `data-value` is taken by the elements that show a value: `text`, `code`, `barcode`, a chart's `value`, `markdown-content`, `text-at`, `barcode-at` and `field`
+- **Breaking:** the attributes and values that did nothing are gone from the schema, so they are errors as any unknown attribute is: `pin="left"` and `pin="right"` on a region and its `w`, `title` on a section, `font`, `font-size`, `gap` and `debug` on an `<img>`, and `debug` on a `<divider>` and a `<field>`. The SDKs' attribute classes and constants lose them too
+
+### Text and layout
+- **Breaking:** an element inside a `<text>` other than `<span>`, `<code-span>` and `<fn>` is an error that names it, where it was dropped with its words: `<text>Hello <b>world</b></text>` printed "Hello". A `<span>` and a `<code-span>` hold words only, and a footnote holds words and spans. A document built in code gets the same errors, and `toXml` refuses what the render refuses
+- A no-break space (U+00A0, `&nbsp;`) and a narrow no-break space (U+202F) keep the words on either side on one line, in the XML, in the data and in Markdown, so an amount formatted for French, `1 234,50 €`, no longer splits in a narrow table cell. A font with no glyph for one draws its space
+- `align="stretch"` on a row stretches each child to the height of the tallest in its line, so boxes side by side share one bottom edge. It was accepted and placed the children as `start` does
+- The error for an image format Lpdf doesn't read names SVG among the formats to use
+
+### Layers
+- **Breaking:** a layer's `path` reads its data as SVG writes it: the compact form a design tool exports, `M10 20L30 40`, and `S` and `T` beside `M`, `L`, `H`, `V`, `C`, `Q` and `Z`, absolute and relative. Data it can't read is an error that names where it stops, where it drew nothing or skipped the command. An arc (`A`) and a number with a unit are errors that name them
+- **Breaking:** a layer's `transform` is `translate`, `scale`, `rotate` or `matrix` with plain numbers. Any other form, such as a number with a unit or `skewX`, is an error, where it was dropped
+- **Breaking:** each number that places, sizes or draws something in a layer is 1,000,000pt at most either side of zero. Past it is an error that names the element and the number, where a number near a float's limit wrote `inf` or `NaN` into the page
+- `stroke-dash` takes lengths, `"4pt 2pt"` or `"2mm 1mm"`, beside plain numbers of points, on a layer's shapes and on a `<shape>`. `"4pt 2pt"` drew a solid line. A part that is not a length, a negative part and a pattern of zeros are errors
+- A layer's rotation and a gradient's angle give the same PDF in every SDK. At some angles the native engine and the WebAssembly one wrote a different last digit
+
+### Document language
+- **Breaking:** a `lang` that is not a language tag, such as `en_US`, is an error in every file, where only a tagged one checked it
+- `lang` on `<meta>` is written into every PDF, where it reached a tagged one only (PDF/UA, or PDF/A at level a). A viewer's read-aloud voice and a screen reader take the language from it
+
+### Stamping
+- **Breaking:** `stamp` refuses a signed PDF, as `merge` does, since Acrobat shows a signature as invalid once a stamp has changed a page after signing. `StampOptions` with `allowSigned` (`allow_signed` in Python, `AllowSigned` in .NET) stamps it anyway: `engine.stamp(pdf, stamps, { allowSigned: true })`. A signature field with no signature in it stamps as before
+- A stamp keeps the transparent color of a gray or RGB PNG, as a render does, where it drew the image opaque in a box of that color
+
+### SDKs
+- **Breaking:** in Python and PHP, the second parameter of `L.document` (`L::document`) is `nodes`, as in the other SDKs, where it was `sections`. A call that names it needs the new name
+- **Breaking:** in Python, `EngineOptions` refuses a `timeout` that isn't a whole number of seconds from 0 with a `ValueError`. A negative one was taken as no limit, and `1.5` failed at the render
+- `L.layout()` (`L::layout()`) takes no arguments in Python and PHP, as `L.section()` does
+- PHP: `L::toXml` takes `EngineOptions`, so it writes the XML through the runner the host has set
+- JavaScript: `@lpdfio/lpdf/browser` ships its TypeScript declarations, which the package named and didn't have
+- JavaScript: `initLpdf()` with no URL loads the engine the package ships, where it failed with a 404, and TypeScript takes the call
+- JavaScript: `LicenseCheck` and `LicenseStatus` are exported from the Node entry as well as the browser one
+- .NET: the data of a render nests 126 levels deep, as in the other SDKs, where it stopped at 63. Deeper data, or data that holds itself, is an `ArgumentException` that names the limit
+- The doc comments of `loadImage` name SVG among the formats it takes
+
+### Documentation
+- `FEATURES.md` was read against the engine again. It lists charts, which element takes which data attribute, what a text holds, every render limit, what each SDK needs to run and the stamp's options, and corrects lines that said more than the engine does, such as text in Symbol and ZapfDingbats, which isn't supported. It no longer says a stamp keeps a digital signature valid: stamp first, then sign
+- The README names charts, stamping and merging, the browser entry of the JavaScript SDK, and what PHP needs beside PHP 8.2
+
+### VS Code extension
+- Hover, autocomplete and validation take the chart and its parts from the schema, and the hover of a chart's `<series>`, `<category>` and `<value>` shows their attributes
+- The hover's Data binding line gathers `data-value`, `data-source`, `data-if` and `data-if-not` on every element
+
 ## v0.38.0 — 2026-11-25
 ### Page sizes
 - **Breaking:** a named page size is written as its paper is named: `A0` to `A6`, `B4`, `B5`, `Letter`, `Legal` and `Tabloid`, on a document and on a section. A name in lowercase, `size="a4"`, is an error now, which lists the names: `invalid page size: 'a4': expected A0, A1, A2, A3, A4, A5, A6, B4, B5, Letter, Legal, Tabloid or a width and a height, like '210mm 297mm'`. It is the same on the XML path and for a document built in code, and in TypeScript `size: 'a4'` no longer compiles. A width and a height are written as before, and a document with no `size` is A4
