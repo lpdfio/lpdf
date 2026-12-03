@@ -48,7 +48,8 @@
 //! # Local test setup
 //! `make build-*` trusts the dev pair's public key (`LPDF_DEV_PUBLIC_KEY` in
 //! the Makefile) unless `LPDF_PUBLIC_KEY` is set. The local portal signs
-//! with the dev pair's seed, which is never committed. See `build.rs`.
+//! with the dev pair's seed, a test value that only local builds trust.
+//! See `build.rs`.
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use ed25519_dalek::{Signature, VerifyingKey, Verifier};
