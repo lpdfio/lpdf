@@ -390,6 +390,25 @@ fn the_engine_takes_the_file_by_its_name_and_reads_its_options() {
 }
 
 #[test]
+fn a_split_a_merge_and_a_stamp_past_the_engines_cap_name_themselves_in_its_error() {
+    // 128 pages of 16 KB each: 2 MB, which each call holds a copy of before it is done.
+    let pdf = heavy(128);
+    let mut engine = LpdfEngine::new("");
+    engine.set_max_memory_mb(1).unwrap();
+    engine.load_image("dot", &crate::png::tests::png(1, 1, 8, 0, &[vec![0]], &[]));
+    let index = json!([{ "name": "big.pdf", "length": pdf.len() }]).to_string();
+    let stamps = json!([{ "image": "dot", "page": "1", "x": 0, "y": 0, "width": 10, "height": 10 }]).to_string();
+    let cap = |work: &str, parts: &str| {
+        format!("the {work} needs more memory than its cap of 1 MB: raise the cap in the engine's options, or {parts}")
+    };
+
+    // A split's and a merge's errors name the file first, as all their errors do.
+    assert_eq!(engine.split_pdf(&pdf, "big.pdf", &scopes(&["1-last"]), "").err().unwrap(), format!("big.pdf: {}", cap("split", "split fewer pages at a time")));
+    assert_eq!(engine.merge_pdf(&pdf, &index, "").err().unwrap(), format!("big.pdf: {}", cap("merge", "merge the files in smaller groups")));
+    assert_eq!(engine.stamp_pdf(&pdf, &stamps, "").err().unwrap(), cap("stamp", "stamp the pages in smaller groups"));
+}
+
+#[test]
 fn the_same_file_splits_to_the_same_bytes() {
     let pdf = five();
     assert_eq!(pieces("c.pdf", &pdf, &Cut::Every(2.0), Options::default()), pieces("c.pdf", &pdf, &Cut::Every(2.0), Options::default()));

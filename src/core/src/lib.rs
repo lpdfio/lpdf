@@ -247,7 +247,7 @@ impl LpdfEngine {
     /// The read of `LCrossIndustryInvoice.generatePdf`: `extract_invoice_data`, under this engine's memory cap
     /// instead of the default, as the SDK reads the invoice on the engine's worker before it formats the values.
     pub fn extract_invoice_data(&self, invoice_xml: &[u8], invoice_map: Option<String>) -> Result<String, JsValue> {
-        let _cap = memory::start_read(self.max_memory_mb);
+        let _cap = memory::start_work(self.max_memory_mb, memory::Work::Reading);
         cross_industry_invoice::extract(invoice_xml, invoice_map.as_deref())
             .map(|extracted| extracted.to_string())
             .map_err(|e| JsValue::from_str(&e))
@@ -510,7 +510,7 @@ impl LpdfEngine {
     /// Stamp `pdf` with the images loaded on this engine: `stamp`, with an error that is not a JS value, which the
     /// tests can read.
     pub fn stamp_pdf(&self, pdf: &[u8], stamps: &str, options: &str) -> Result<Vec<u8>, String> {
-        let _cap = memory::start(self.max_memory_mb);
+        let _cap = memory::start_work(self.max_memory_mb, memory::Work::Stamp);
         let stamps: serde_json::Value = serde_json::from_str(stamps).map_err(|e| format!("the stamps could not be read: {e}"))?;
         let stamps = stamp::parse_stamps(&stamps)?;
         let options = stamp::parse_options(&call_options(options, "stamp")?)?;
@@ -520,7 +520,7 @@ impl LpdfEngine {
 
     /// Merge `pdfs` as `merge` does, with an error that is not a JS value, which the tests can read.
     pub fn merge_pdf(&self, pdfs: &[u8], sources: &str, options: &str) -> Result<Vec<u8>, String> {
-        let _cap = memory::start(self.max_memory_mb);
+        let _cap = memory::start_work(self.max_memory_mb, memory::Work::Merge);
         let options = merge::parse_options(&call_options(options, "merge")?)?;
         let sources = merge::sources_from_parts(pdfs, sources)?;
         let licensed = license::check(&self.license_key, self.now_unix).is_licensed();
@@ -529,7 +529,7 @@ impl LpdfEngine {
 
     /// Split `pdf` as `split` and `split_every` do, with an error that is not a JS value, which the tests can read.
     pub(crate) fn split_pdf(&self, pdf: &[u8], name: &str, cut: &merge::Cut, options: &str) -> Result<Vec<Vec<u8>>, String> {
-        let _cap = memory::start(self.max_memory_mb);
+        let _cap = memory::start_work(self.max_memory_mb, memory::Work::Split);
         let options = merge::parse_split_options(&call_options(options, "split")?)?;
         if name.is_empty() {
             return Err("the file has no name: give it the file's name, which every error about it names".to_string());
@@ -677,7 +677,7 @@ struct InvoiceTemplate<'a> {
 /// WL, and a required value the invoice lacks.
 #[wasm_bindgen]
 pub fn extract_invoice_data(invoice_xml: &[u8], invoice_map: Option<String>) -> Result<String, JsValue> {
-    let _cap = memory::start_read(memory::DEFAULT_CAP_MB);
+    let _cap = memory::start_work(memory::DEFAULT_CAP_MB, memory::Work::Reading);
     cross_industry_invoice::extract(invoice_xml, invoice_map.as_deref())
         .map(|extracted| extracted.to_string())
         .map_err(|e| JsValue::from_str(&e))

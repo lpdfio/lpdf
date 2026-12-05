@@ -397,7 +397,7 @@ fn take_invoice(req: &mut serde_json::Value, method: &str) -> Result<Option<Invo
 /// none for the default. Returns the values read, or the error.
 fn extract_request(req: &mut serde_json::Value, before: i64) -> Result<serde_json::Value, String> {
     let cap = render_cap(req)?;
-    let _cap = memory::start_read_from(cap, before);
+    let _cap = memory::start_work_from(cap, before, memory::Work::Reading);
     let _deadline = deadline::start_extract(render_timeout(req)?);
     let xml = match req.get_mut("invoice_xml").map(serde_json::Value::take) {
         Some(serde_json::Value::String(b64)) => base64::engine::general_purpose::STANDARD
@@ -413,7 +413,7 @@ fn extract_request(req: &mut serde_json::Value, before: i64) -> Result<serde_jso
 /// Returns the file with the stamps added as an incremental update, or the error.
 fn stamp_request(req: &mut serde_json::Value, licensed: bool, before: i64) -> Result<Vec<u8>, String> {
     let cap = render_cap(req)?;
-    let _cap = memory::start_from(cap, before);
+    let _cap = memory::start_work_from(cap, before, memory::Work::Stamp);
     let _deadline = deadline::start_stamp(render_timeout(req)?);
     let pdf = match req.get_mut("pdf").map(serde_json::Value::take) {
         Some(serde_json::Value::String(b64)) => base64::engine::general_purpose::STANDARD
@@ -431,7 +431,7 @@ fn stamp_request(req: &mut serde_json::Value, licensed: bool, before: i64) -> Re
 /// the error.
 fn merge_request(req: &mut serde_json::Value, licensed: bool, before: i64) -> Result<Vec<u8>, String> {
     let cap = render_cap(req)?;
-    let _cap = memory::start_from(cap, before);
+    let _cap = memory::start_work_from(cap, before, memory::Work::Merge);
     let _deadline = deadline::start_merge(render_timeout(req)?);
     let options = merge::parse_options(&req["options"])?;
     let sources = merge::sources_from_request(&mut req["sources"])?;
@@ -443,7 +443,7 @@ fn merge_request(req: &mut serde_json::Value, licensed: bool, before: i64) -> Re
 /// page of each piece gets the attribution line. Returns the pieces, or the error.
 fn split_request(req: &mut serde_json::Value, licensed: bool, before: i64) -> Result<Vec<Vec<u8>>, String> {
     let cap = render_cap(req)?;
-    let _cap = memory::start_from(cap, before);
+    let _cap = memory::start_work_from(cap, before, memory::Work::Split);
     let _deadline = deadline::start_split(render_timeout(req)?);
     let options = merge::parse_split_options(&req["options"])?;
     let pieces = req.get("pieces").filter(|v| !v.is_null());
@@ -1223,6 +1223,28 @@ mod tests {
         for timeout in [serde_json::json!(null), serde_json::json!(0), serde_json::json!(600)] {
             let answer = merge(timeout.clone());
             assert!(answer["pdf"].is_string(), "{timeout}: {answer}");
+        }
+    }
+
+    #[test]
+    fn a_stamp_a_merge_and_a_split_past_their_cap_name_themselves_in_its_error() {
+        let plain = render_request(&with_output(""), serde_json::json!({}));
+        let pdf = plain["pdf"].clone();
+        let stamps = serde_json::json!([{ "image": "tall", "page": "1", "x": "10pt", "y": "10pt", "width": "50pt", "height": "50pt" }]);
+        // 2 MB in a field the call doesn't read, which the request holds from before the cap starts.
+        let padding = "x".repeat(2 * 1_048_576);
+        // A merge's and a split's errors name the file first, as all their errors do.
+        for (work, file, mut req) in [
+            ("stamp", "", serde_json::json!({ "method": "stamp", "pdf": pdf, "images": { "tall": TALL_PNG }, "stamps": stamps })),
+            ("merge", "a.pdf: ", serde_json::json!({ "method": "merge", "sources": [{ "name": "a.pdf", "pdf": pdf }] })),
+            ("split", "a.pdf: ", serde_json::json!({ "method": "split", "source": { "name": "a.pdf", "pdf": pdf }, "pieces": ["1"] })),
+        ] {
+            req["max_memory_mb"] = 1.into();
+            req["padding"] = padding.as_str().into();
+            let answer = json(dispatch(req.to_string()));
+            let error = answer["error"].as_str().unwrap_or_else(|| panic!("{work}: {answer}"));
+            let start = format!("{file}the {work} needs more memory than its cap of 1 MB: raise the cap in the engine's options, or ");
+            assert!(error.starts_with(&start), "{error}");
         }
     }
 
