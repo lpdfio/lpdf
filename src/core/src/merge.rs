@@ -12,6 +12,9 @@
 //!
 //! Without a valid license key each merged page gets the attribution line a render and a stamp draw, in its top-right
 //! corner, with no link: the output holds no annotation. The blank sides `double-sided` adds stay empty.
+//!
+//! A split (`LpdfEngine::split`) is the same import the other way round: one file read and checked once, and each piece
+//! a PDF of its own made of the pages it names, with a copier of its own, so that it holds only what its pages draw.
 
 use std::collections::{HashMap, HashSet};
 
@@ -20,10 +23,15 @@ use lopdf::xref::XrefType;
 use lopdf::{Dictionary, Document, Object, ObjectId, Permissions, Stream};
 use miniz_oxide::deflate::compress_to_vec_zlib;
 
-use crate::stamp::{contents_of, num, rect, Attribution, Geometry};
+use crate::parse::{parse_page_scope, PageScope};
+use crate::stamp::{contents_of, num, pages_of, rect, Attribution, Geometry};
 
 /// How many files one merge takes, at most.
 pub(crate) const MAX_SOURCES: usize = 1_000;
+
+/// How many pieces one split makes, at most: more than the files a merge takes, since a print run of letters, one to a
+/// page, is thousands of pages.
+pub(crate) const MAX_PIECES: usize = 10_000;
 
 /// How many bytes the content of one page may have once its streams are decoded, at most.
 pub(crate) const MAX_CONTENT_BYTES: usize = 256 * 1024 * 1024;
@@ -41,28 +49,60 @@ const FIELD_PUSH_BUTTON: i64 = 1 << 16;
 /// The options of a merge, by the names the SDKs send.
 const OPTIONS: [&str; 3] = ["allow-signed", "allow-restricted", "double-sided"];
 
-/// What a merge does beyond its defaults. Each is off by default.
+/// The options of a split, by the names the SDKs send: a merge's, but for `double-sided`, which has no meaning there.
+const SPLIT_OPTIONS: [&str; 2] = ["allow-signed", "allow-restricted"];
+
+/// What a merge or a split does beyond its defaults. Each is off by default.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(crate) struct Options {
-    /// Merge a signed file, which loses its signature, rather than refuse it.
+    /// Take a signed file, which loses its signature, rather than refuse it.
     pub allow_signed:     bool,
-    /// Merge a file whose owner restricts printing or copying, rather than refuse it.
+    /// Take a file whose owner restricts printing or copying, rather than refuse it.
     pub allow_restricted: bool,
-    /// Add a blank side after a document with an odd number of pages, so each document starts on a front side.
+    /// Add a blank side after a document with an odd number of pages, so each document starts on a front side. A
+    /// merge's only.
     pub double_sided:     bool,
 }
 
-/// One file to merge: its name, which every error about it names, and its bytes.
+/// One file to merge or split: its name, which every error about it names, and its bytes.
 #[derive(Debug, Clone)]
 pub(crate) struct Source {
     pub name: String,
     pub pdf:  Vec<u8>,
 }
 
+/// How a split cuts its file into pieces.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Cut {
+    /// A piece for each page scope, as the call wrote it: `3`, `2-4`, `1,3`, `last`, `odd`.
+    Scopes(Vec<String>),
+    /// A piece for each run of so many pages, the last one shorter when they don't divide.
+    Every(u64),
+}
+
 /// Read the options of a `merge` call: an object of flags, or nothing.
 pub(crate) fn parse_options(value: &serde_json::Value) -> Result<Options, String> {
     let [allow_signed, allow_restricted, double_sided] = read_flags(value, "merge", OPTIONS)?;
     Ok(Options { allow_signed, allow_restricted, double_sided })
+}
+
+/// Read the options of a `split` call: an object of flags, or nothing.
+pub(crate) fn parse_split_options(value: &serde_json::Value) -> Result<Options, String> {
+    let [allow_signed, allow_restricted] = read_flags(value, "split", SPLIT_OPTIONS)?;
+    Ok(Options { allow_signed, allow_restricted, double_sided: false })
+}
+
+/// Read the pieces of a `split` call: a list of page scopes, each as text or as a page number.
+pub(crate) fn parse_pieces(value: &serde_json::Value) -> Result<Cut, String> {
+    let list = value.as_array().ok_or("the pieces must be a list of page scopes, such as \"1\", \"2-4\" or \"last\"")?;
+    list.iter().enumerate()
+        .map(|(i, item)| match item {
+            serde_json::Value::String(scope) => Ok(scope.clone()),
+            serde_json::Value::Number(page)  => Ok(page.to_string()),
+            other => Err(format!("piece {} must be a page scope, such as \"2-4\", not {other}", i + 1)),
+        })
+        .collect::<Result<_, _>>()
+        .map(Cut::Scopes)
 }
 
 /// Read the options of a `call`, `merge` or `stamp`: an object of flags, or nothing, each off unless set. Returns the
@@ -96,7 +136,7 @@ pub(crate) fn sources_from_parts(pdfs: &[u8], index: &str) -> Result<Vec<Source>
     let mut sources = Vec::with_capacity(list.len().min(MAX_SOURCES));
     let mut at = 0usize;
     for (i, item) in list.iter().enumerate() {
-        let name = source_name(item, i)?;
+        let name = source_name(item).ok_or_else(|| format!("file {} has no name: {NAME_NEEDED}", i + 1))?;
         let length = item.get("length").and_then(serde_json::Value::as_u64)
             .ok_or_else(|| format!("file {} ({name}) has no length", i + 1))? as usize;
         let end = at.checked_add(length).filter(|end| *end <= pdfs.len())
@@ -114,21 +154,39 @@ pub(crate) fn sources_from_request(value: &mut serde_json::Value) -> Result<Vec<
     let list = value.as_array_mut().ok_or("request missing 'sources' list")?;
     let mut sources = Vec::with_capacity(list.len().min(MAX_SOURCES));
     for (i, item) in list.iter_mut().enumerate() {
-        let name = source_name(item, i)?;
-        let pdf = match item.get_mut("pdf").map(serde_json::Value::take) {
-            Some(serde_json::Value::String(b64)) => base64::engine::general_purpose::STANDARD.decode(b64)
-                .map_err(|e| format!("{name}: the PDF is not base64: {e}"))?,
-            _ => return Err(format!("file {} ({name}) has no 'pdf': give it the file's bytes", i + 1)),
-        };
+        let name = source_name(item).ok_or_else(|| format!("file {} has no name: {NAME_NEEDED}", i + 1))?;
+        let pdf = source_pdf(item, &name).ok_or_else(|| format!("file {} ({name}) has no 'pdf': give it the file's bytes", i + 1))??;
         sources.push(Source { name, pdf });
     }
     Ok(sources)
 }
 
-fn source_name(item: &serde_json::Value, i: usize) -> Result<String, String> {
-    match item.get("name").and_then(serde_json::Value::as_str) {
-        Some(name) if !name.is_empty() => Ok(name.to_string()),
-        _ => Err(format!("file {} has no name: give it the file's name, which every error about it names", i + 1)),
+/// The file of a `split` request: `{ "name": "a.pdf", "pdf": "<base64>" }`, its base64 taken out of the request as it
+/// is decoded.
+#[allow(dead_code)] // the WASM build takes the file as bytes and its name apart
+pub(crate) fn source_from_request(value: &mut serde_json::Value) -> Result<Source, String> {
+    if !value.is_object() {
+        return Err("request missing 'source': give it the file's name and its bytes".to_string());
+    }
+    let name = source_name(value).ok_or_else(|| format!("the file has no name: {NAME_NEEDED}"))?;
+    let pdf = source_pdf(value, &name).ok_or_else(|| format!("the file ({name}) has no 'pdf': give it the file's bytes"))??;
+    Ok(Source { name, pdf })
+}
+
+/// What an error about a file without a name asks for.
+const NAME_NEEDED: &str = "give it the file's name, which every error about it names";
+
+/// The name of a file of a request, unless it has none or an empty one.
+fn source_name(item: &serde_json::Value) -> Option<String> {
+    item.get("name").and_then(serde_json::Value::as_str).filter(|name| !name.is_empty()).map(str::to_string)
+}
+
+/// The bytes of a file of a request, decoded from its base64 and taken out of it; `None` when it has none.
+fn source_pdf(item: &mut serde_json::Value, name: &str) -> Option<Result<Vec<u8>, String>> {
+    match item.get_mut("pdf").map(serde_json::Value::take) {
+        Some(serde_json::Value::String(b64)) => Some(base64::engine::general_purpose::STANDARD.decode(b64)
+            .map_err(|e| format!("{name}: the PDF is not base64: {e}"))),
+        _ => None,
     }
 }
 
@@ -155,6 +213,94 @@ pub(crate) fn merge(sources: &[Source], options: &Options, licensed: bool) -> Re
     out.finish()
 }
 
+/// Split `source` into pieces, each a PDF made for printing as a merge makes it, of the pages `cut` gives it: each page
+/// drawn as it looked, annotations flattened, layers carried over. The file is read and checked once. Unless
+/// `licensed`, each page of each piece gets the attribution line. Every error names the file, and the piece where it is
+/// about one.
+pub(crate) fn split(source: &Source, cut: &Cut, options: &Options, licensed: bool) -> Result<Vec<Vec<u8>>, String> {
+    split_file(source, cut, options, licensed).map_err(|e| format!("{}: {e}", source.name))
+}
+
+fn split_file(source: &Source, cut: &Cut, options: &Options, licensed: bool) -> Result<Vec<Vec<u8>>, String> {
+    // The pieces are read before the file, so a call that can't be made doesn't wait for a long file to load.
+    let planned = match cut {
+        Cut::Scopes(scopes) => {
+            if scopes.is_empty() {
+                return Err("no pieces were given: give split at least one page scope".to_string());
+            }
+            if scopes.len() > MAX_PIECES {
+                return Err(format!("split makes {MAX_PIECES} pieces at most, and {} were given", scopes.len()));
+            }
+            let parsed = scopes.iter().enumerate()
+                .map(|(i, written)| match parse_page_scope(written) {
+                    Ok(scope) => Ok((written.as_str(), scope)),
+                    Err(e) => Err(format!("piece {} ({written}): {e}", i + 1)),
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Planned::Scopes(parsed)
+        }
+        Cut::Every(0) => return Err("a piece holds 1 page or more, not 0".to_string()),
+        Cut::Every(each) => Planned::Every(usize::try_from(*each).unwrap_or(usize::MAX)),
+    };
+    let src = open(source, options, "split")?;
+    let pages: Vec<(u32, ObjectId)> = src.get_pages().into_iter().collect();
+    if pages.is_empty() {
+        return Err("the PDF has no pages".to_string());
+    }
+    crate::memory::check()?;
+
+    // Each piece by its label, the scope it was given or the range it is, and its pages, 0-based, in the file's order.
+    let pieces: Vec<(String, Vec<usize>)> = match planned {
+        Planned::Scopes(scopes) => scopes.iter().enumerate()
+            .map(|(i, (written, scope))| {
+                let mut picked = pages_of(scope, pages.len()).map_err(|e| format!("piece {} ({written}): {e}", i + 1))?;
+                if picked.is_empty() {
+                    let count = if pages.len() == 1 { "1 page".to_string() } else { format!("{} pages", pages.len()) };
+                    return Err(format!("piece {} ({written}): the scope names no page of the PDF, which has {count}", i + 1));
+                }
+                picked.sort_unstable();
+                picked.dedup();
+                Ok((written.to_string(), picked))
+            })
+            .collect::<Result<_, String>>()?,
+        Planned::Every(each) => {
+            let count = pages.len().div_ceil(each);
+            if count > MAX_PIECES {
+                let unit = if each == 1 { "page" } else { "pages" };
+                return Err(format!(
+                    "split makes {MAX_PIECES} pieces at most, and {each} {unit} a piece makes {count} of the PDF's {} pages",
+                    pages.len(),
+                ));
+            }
+            (0..pages.len()).step_by(each)
+                .map(|start| {
+                    let end = start.saturating_add(each).min(pages.len());
+                    let label = if end - start == 1 { format!("{}", start + 1) } else { format!("{}-{}", start + 1, end) };
+                    (label, (start..end).collect())
+                })
+                .collect()
+        }
+    };
+
+    let attribution = (!licensed).then(Attribution::new);
+    let mut made = Vec::with_capacity(pieces.len());
+    for (i, (label, picked)) in pieces.iter().enumerate() {
+        let piece = picked.iter().map(|&at| pages[at]).collect::<Vec<_>>();
+        let mut out = Output::new();
+        import_pages(&src, &piece, attribution.as_ref(), &mut out).map_err(|e| format!("piece {} ({label}): {e}", i + 1))?;
+        made.push(out.finish()?);
+        crate::memory::check()?;
+    }
+    Ok(made)
+}
+
+/// A split's pieces as the call gave them, read before the file is: each scope with the text it was written as, or the
+/// number of pages a piece.
+enum Planned<'a> {
+    Scopes(Vec<(&'a str, PageScope)>),
+    Every(usize),
+}
+
 // ── Reading a source ──────────────────────────────────────────────────────────
 
 /// What a source gave the output.
@@ -173,8 +319,8 @@ struct PageOut {
     unit: Option<f32>,
 }
 
-/// Open a source, refusing what a merge must not carry over silently.
-fn open(source: &Source, options: &Options) -> Result<Document, String> {
+/// Open a source, refusing what a merge or a split, the `call` named, must not carry over silently.
+fn open(source: &Source, options: &Options, call: &str) -> Result<Document, String> {
     if !source.pdf.windows(5).take(1024).any(|w| w == b"%PDF-") {
         return Err("the file is not a PDF: it doesn't start with %PDF-".to_string());
     }
@@ -182,14 +328,16 @@ fn open(source: &Source, options: &Options) -> Result<Document, String> {
     // `lopdf` opens a file with an owner password only by itself; one that needs a password to open loads with its
     // `/Encrypt` still in place and no pages.
     if doc.is_encrypted() {
-        return Err("the PDF needs a password to open, and a merge can't open it: remove the password first".to_string());
+        return Err(format!("the PDF needs a password to open, and a {call} can't open it: remove the password first"));
     }
     if !options.allow_restricted && restricts(&doc) {
-        return Err("the owner restricts printing or copying: set the allow-restricted option to merge it anyway".to_string());
+        return Err(format!("the owner restricts printing or copying: set the allow-restricted option to {call} it anyway"));
     }
     if !options.allow_signed && signed(&doc) {
-        return Err("the file is signed, and a merge can't keep a signature, which covers the bytes of its own file: \
-                    set the allow-signed option to merge it without the signature".to_string());
+        return Err(format!(
+            "the file is signed, and a {call} can't keep a signature, which covers the bytes of its own file: set the \
+             allow-signed option to {call} it without the signature",
+        ));
     }
     Ok(doc)
 }
@@ -463,16 +611,24 @@ struct Drawn {
 
 /// Import every page of a source into the output.
 fn import(source: &Source, options: &Options, attribution: Option<&Attribution>, out: &mut Output) -> Result<Imported, String> {
-    let src = open(source, options)?;
-    out.raise_version(&src);
-    let pages = src.get_pages();
+    let src = open(source, options, "merge")?;
+    let pages: Vec<(u32, ObjectId)> = src.get_pages().into_iter().collect();
     if pages.is_empty() {
         return Err("the PDF has no pages".to_string());
     }
     crate::memory::check()?;
-    let mut copier = Copier::new(&src, &mut out.doc);
+    import_pages(&src, &pages, attribution, out)
+}
+
+/// Import the pages of `src` given, by their numbers and objects, into the output, in their order. What they draw is
+/// copied once for all of them, so the output holds only what these pages use.
+fn import_pages(
+    src: &Document, pages: &[(u32, ObjectId)], attribution: Option<&Attribution>, out: &mut Output,
+) -> Result<Imported, String> {
+    out.raise_version(src);
+    let mut copier = Copier::new(src, &mut out.doc);
     let mut last = ((0.0, 0.0), None);
-    for (&number, &page_id) in &pages {
+    for &(number, page_id) in pages {
         let imported = import_page(&mut copier, page_id, out.pages_id, attribution)
             .map_err(|e| format!("page {number}: {e}"))?;
         out.kids.push(Object::Reference(imported.id));

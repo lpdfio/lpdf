@@ -13,21 +13,21 @@ use crate::{LpdfEngine, RenderEncryption};
 
 // ── Inputs ────────────────────────────────────────────────────────────────────
 
-const LETTER: [f32; 4] = [0.0, 0.0, 612.0, 792.0];
-const A4: [f32; 4] = [0.0, 0.0, 595.0, 842.0];
-const SMALL: [f32; 4] = [0.0, 0.0, 300.0, 200.0];
+pub(crate) const LETTER: [f32; 4] = [0.0, 0.0, 612.0, 792.0];
+pub(crate) const A4: [f32; 4] = [0.0, 0.0, 595.0, 842.0];
+pub(crate) const SMALL: [f32; 4] = [0.0, 0.0, 300.0, 200.0];
 
 /// A PDF being built: pages with a line of text each, which a test then dresses with annotations, layers and the like.
-struct Builder {
-    doc:      Document,
-    pages_id: ObjectId,
-    kids:     Vec<Object>,
-    font:     ObjectId,
-    catalog:  Dictionary,
+pub(crate) struct Builder {
+    pub(crate) doc:      Document,
+    pages_id:            ObjectId,
+    kids:                Vec<Object>,
+    pub(crate) font:     ObjectId,
+    pub(crate) catalog:  Dictionary,
 }
 
 impl Builder {
-    fn new(version: &str) -> Self {
+    pub(crate) fn new(version: &str) -> Self {
         let mut doc = Document::with_version(version);
         doc.reference_table.cross_reference_type = XrefType::CrossReferenceTable;
         let pages_id = doc.new_object_id();
@@ -36,7 +36,7 @@ impl Builder {
     }
 
     /// A page of the size given, with `label` written on it and its own resources.
-    fn page(&mut self, media: [f32; 4], label: &str) -> ObjectId {
+    pub(crate) fn page(&mut self, media: [f32; 4], label: &str) -> ObjectId {
         let content = self.doc.add_object(Stream::new(dictionary! {}, format!("BT /F1 18 Tf 20 20 Td ({label}) Tj ET").into_bytes()));
         let id = self.doc.add_object(dictionary! {
             "Type" => "Page", "Parent" => self.pages_id, "MediaBox" => rect(media), "Contents" => content,
@@ -46,12 +46,12 @@ impl Builder {
         id
     }
 
-    fn page_dict(&mut self, id: ObjectId) -> &mut Dictionary {
+    pub(crate) fn page_dict(&mut self, id: ObjectId) -> &mut Dictionary {
         self.doc.get_dictionary_mut(id).expect("a page")
     }
 
     /// Add an annotation to a page.
-    fn annotate(&mut self, page: ObjectId, annotation: Dictionary) -> ObjectId {
+    pub(crate) fn annotate(&mut self, page: ObjectId, annotation: Dictionary) -> ObjectId {
         let id = self.doc.add_object(annotation);
         let dict = self.page_dict(page);
         let mut annots = dict.get(b"Annots").and_then(Object::as_array).cloned().unwrap_or_default();
@@ -68,7 +68,7 @@ impl Builder {
         ))
     }
 
-    fn save(mut self) -> Vec<u8> {
+    pub(crate) fn save(mut self) -> Vec<u8> {
         let tree = dictionary! { "Type" => "Pages", "Count" => self.kids.len() as i64, "Kids" => self.kids.clone() };
         self.doc.objects.insert(self.pages_id, Object::Dictionary(tree));
         self.catalog.set("Pages", self.pages_id);
@@ -80,12 +80,12 @@ impl Builder {
     }
 }
 
-fn rect([a, b, c, d]: [f32; 4]) -> Object {
+pub(crate) fn rect([a, b, c, d]: [f32; 4]) -> Object {
     vec![a.into(), b.into(), c.into(), d.into()].into()
 }
 
 /// A file of pages of the sizes given, each with its number and the file's name written on it.
-fn file(name: &str, sizes: &[[f32; 4]]) -> Vec<u8> {
+pub(crate) fn file(name: &str, sizes: &[[f32; 4]]) -> Vec<u8> {
     let mut builder = Builder::new("1.7");
     for (i, size) in sizes.iter().enumerate() {
         builder.page(*size, &format!("{name} page {}", i + 1));
@@ -112,11 +112,11 @@ fn error(files: &[(&str, &[u8])], options: Options) -> String {
     merge(&sources(files), &options, true).err().expect("an error")
 }
 
-fn reopen(pdf: &[u8]) -> Document {
+pub(crate) fn reopen(pdf: &[u8]) -> Document {
     Document::load_mem(pdf).unwrap_or_else(|e| panic!("the merged PDF doesn't load: {e}"))
 }
 
-fn text(stream: &Stream) -> String {
+pub(crate) fn text(stream: &Stream) -> String {
     String::from_utf8_lossy(&stream.decompressed_content().unwrap_or_else(|_| stream.content.clone())).into_owned()
 }
 
@@ -129,14 +129,14 @@ fn numbers(doc: &Document, value: &Object) -> Vec<f32> {
 }
 
 /// A page's size, from its media box.
-fn size(doc: &Document, number: u32) -> (f32, f32) {
+pub(crate) fn size(doc: &Document, number: u32) -> (f32, f32) {
     let b = numbers(doc, page(doc, number).get(b"MediaBox").expect("a media box"));
     assert_eq!((b[0], b[1]), (0.0, 0.0), "the media box starts at the origin");
     (b[2], b[3])
 }
 
 /// The content stream of a page of the output, decoded.
-fn content(doc: &Document, number: u32) -> String {
+pub(crate) fn content(doc: &Document, number: u32) -> String {
     let id = page(doc, number).get(b"Contents").and_then(Object::as_reference).expect("one content stream");
     text(doc.get_object(id).and_then(Object::as_stream).expect("a stream"))
 }
@@ -150,11 +150,11 @@ fn xobject<'a>(doc: &'a Document, number: u32, name: &str) -> &'a Stream {
 }
 
 /// The form XObject that draws a source page.
-fn form(doc: &Document, number: u32) -> &Stream {
+pub(crate) fn form(doc: &Document, number: u32) -> &Stream {
     xobject(doc, number, "LpdfPage")
 }
 
-fn count_of(doc: &Document, kind: &[u8]) -> usize {
+pub(crate) fn count_of(doc: &Document, kind: &[u8]) -> usize {
     doc.objects.values().filter(|o| o.as_dict().is_ok_and(|d| d.get(b"Type").and_then(Object::as_name).is_ok_and(|t| t == kind))).count()
 }
 
@@ -734,7 +734,7 @@ fn the_version_the_catalog_names_counts_as_the_files() {
 // ── Errors ────────────────────────────────────────────────────────────────────
 
 /// A file Lpdf renders with `allow` and an owner password, and with an open password too when `open` is given.
-fn locked(allow: &str, open: Option<&str>) -> Vec<u8> {
+pub(crate) fn locked(allow: &str, open: Option<&str>) -> Vec<u8> {
     let xml = format!(r#"<lpdf><document><output encrypt="aes-256" allow="{allow}"/><section><layout><column>
         <text>Locked.</text></column></layout></section></document></lpdf>"#);
     let encryption = RenderEncryption {
@@ -789,25 +789,28 @@ fn an_owner_restriction_is_refused_unless_allowed_and_a_file_that_allows_it_all_
     assert_eq!(reopen(&merged(&[("open.pdf", &locked("all", None))], Options::default())).get_pages().len(), 1);
 }
 
+/// A page with a signature field: signed when `signed`, and certified (`/Perms /DocMDP`) when `certified`.
+pub(crate) fn signature_file(signed: bool, certified: bool) -> Vec<u8> {
+    let mut builder = Builder::new("1.7");
+    builder.page(LETTER, "signed");
+    let mut field = dictionary! { "FT" => "Sig", "T" => Object::string_literal("sig"), "Subtype" => "Widget", "Rect" => rect([0.0, 0.0, 0.0, 0.0]) };
+    if signed {
+        field.set("V", dictionary! {
+            "Type" => "Sig", "Filter" => "Adobe.PPKLite", "ByteRange" => vec![0.into(), 1.into(), 2.into(), 3.into()],
+            "Contents" => Object::String(vec![0; 8], lopdf::StringFormat::Hexadecimal),
+        });
+    }
+    let field = builder.doc.add_object(field);
+    builder.catalog.set("AcroForm", dictionary! { "Fields" => vec![Object::from(field)], "SigFlags" => 3 });
+    if certified {
+        builder.catalog.set("Perms", dictionary! { "DocMDP" => dictionary! { "Type" => "Sig" } });
+    }
+    builder.save()
+}
+
 #[test]
 fn a_signature_is_refused_unless_allowed_and_an_empty_signature_field_is_not_one() {
-    let build = |signed: bool, certified: bool| {
-        let mut builder = Builder::new("1.7");
-        builder.page(LETTER, "signed");
-        let mut field = dictionary! { "FT" => "Sig", "T" => Object::string_literal("sig"), "Subtype" => "Widget", "Rect" => rect([0.0, 0.0, 0.0, 0.0]) };
-        if signed {
-            field.set("V", dictionary! {
-                "Type" => "Sig", "Filter" => "Adobe.PPKLite", "ByteRange" => vec![0.into(), 1.into(), 2.into(), 3.into()],
-                "Contents" => Object::String(vec![0; 8], lopdf::StringFormat::Hexadecimal),
-            });
-        }
-        let field = builder.doc.add_object(field);
-        builder.catalog.set("AcroForm", dictionary! { "Fields" => vec![Object::from(field)], "SigFlags" => 3 });
-        if certified {
-            builder.catalog.set("Perms", dictionary! { "DocMDP" => dictionary! { "Type" => "Sig" } });
-        }
-        builder.save()
-    };
+    let build = signature_file;
     let signed = build(true, false);
     assert_eq!(
         error(&[("signed.pdf", &signed)], Options::default()),
@@ -926,7 +929,7 @@ fn the_engine_cuts_the_files_from_their_bytes_and_reads_its_options() {
 // ── The samples the external check reads ──────────────────────────────────────
 
 /// The real files of the corpus, `test/merge-corpus/*.pdf`, by name.
-fn corpus() -> Vec<(String, Vec<u8>)> {
+pub(crate) fn corpus() -> Vec<(String, Vec<u8>)> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test/merge-corpus");
     let mut files: Vec<(String, Vec<u8>)> = std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
         .filter_map(Result::ok)
@@ -1078,7 +1081,7 @@ fn bad_startxref() -> Vec<u8> {
 /// The files `merge` is checked on besides the corpus, each with a structure the corpus lacks: pages turned and cut by
 /// a crop box and of mixed sizes, resources a page inherits or shares, content in several streams, annotations of each
 /// flag combination, filled and empty form fields, layers, an owner password and a damaged table.
-fn synthetic() -> Vec<(String, Vec<u8>)> {
+pub(crate) fn synthetic() -> Vec<(String, Vec<u8>)> {
     use crate::stamp_tests::{build, Contents, Resources, LETTER as PAGE};
     let a4 = crate::stamp_tests::Page { media: A4, ..PAGE };
     let offset = crate::stamp_tests::Page { media: [100.0, 50.0, 712.0, 842.0], ..PAGE };

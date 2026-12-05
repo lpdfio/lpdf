@@ -307,6 +307,27 @@ impl LpdfEngine {
         self.merge_pdf(pdfs, sources, options).map_err(|e| JsValue::from_str(&e))
     }
 
+    /// Split an existing PDF into pieces, each a PDF made for printing as `merge` makes it, and return them as an array
+    /// of `Uint8Array`s, one a piece, in the order given. The file is read and checked once.
+    ///
+    /// `pdf` is the file's bytes and `name` its name, which every error names. `pieces` is a JSON list of page scopes,
+    /// one a piece (`"3"`, `"2-4"`, `"last"`, `"odd"`), each piece holding the pages its scope names in the file's
+    /// order. `options` is a JSON object of `allow-signed` and `allow-restricted`, each off by default, or empty.
+    /// Without a valid license key, each page of each piece gets the attribution line of a render in its top-right
+    /// corner.
+    pub fn split(&self, pdf: &[u8], name: &str, pieces: &str, options: &str) -> Result<Vec<JsValue>, JsValue> {
+        let pieces: serde_json::Value = serde_json::from_str(pieces)
+            .map_err(|e| JsValue::from_str(&format!("the split's pieces could not be read: {e}")))?;
+        let cut = merge::parse_pieces(&pieces).map_err(|e| JsValue::from_str(&e))?;
+        Self::pieces_to_js(self.split_pdf(pdf, name, &cut, options))
+    }
+
+    /// Split an existing PDF into pieces of `pages` pages each, the last one shorter when they don't divide, as `split`
+    /// does: `split_every(pdf, name, 1, options)` is a file for each page.
+    pub fn split_every(&self, pdf: &[u8], name: &str, pages: u32, options: &str) -> Result<Vec<JsValue>, JsValue> {
+        Self::pieces_to_js(self.split_pdf(pdf, name, &merge::Cut::Every(u64::from(pages)), options))
+    }
+
     pub fn render(&self, xml: &str) -> String {
         let _cap = memory::start(self.max_memory_mb);
         let doc = match parse::parse_with(xml, &self.resources()) {
@@ -503,6 +524,23 @@ impl LpdfEngine {
         let sources = merge::sources_from_parts(pdfs, sources)?;
         let licensed = license::check(&self.license_key, self.now_unix).is_licensed();
         merge::merge(&sources, &options, licensed)
+    }
+
+    /// Split `pdf` as `split` and `split_every` do, with an error that is not a JS value, which the tests can read.
+    pub(crate) fn split_pdf(&self, pdf: &[u8], name: &str, cut: &merge::Cut, options: &str) -> Result<Vec<Vec<u8>>, String> {
+        let _cap = memory::start(self.max_memory_mb);
+        let options = merge::parse_split_options(&call_options(options, "split")?)?;
+        if name.is_empty() {
+            return Err("the file has no name: give it the file's name, which every error about it names".to_string());
+        }
+        let source = merge::Source { name: name.to_string(), pdf: pdf.to_vec() };
+        let licensed = license::check(&self.license_key, self.now_unix).is_licensed();
+        merge::split(&source, cut, &options, licensed)
+    }
+
+    /// The pieces of a split as a JS array of `Uint8Array`s, or its error as a JS value.
+    fn pieces_to_js(pieces: Result<Vec<Vec<u8>>, String>) -> Result<Vec<JsValue>, JsValue> {
+        pieces.map(|pieces| pieces.into_iter().map(JsValue::from).collect()).map_err(|e| JsValue::from_str(&e))
     }
 
     /// What the caller loaded for the `src` attributes of the document, for the parser.
@@ -1089,6 +1127,9 @@ mod stamp_tests;
 
 #[cfg(test)]
 mod merge_tests;
+
+#[cfg(test)]
+mod split_tests;
 
 #[cfg(test)]
 mod raster_render_tests;
