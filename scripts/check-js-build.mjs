@@ -6,6 +6,8 @@
 //    is a PDF, and an encrypted one has the cipher's /V in its /Encrypt dictionary.
 //  - A merge of two files, and a merge of a file whose owner restricts copying, refused without allow-restricted and
 //    merged with it, which reads AES-256 in the JS build.
+//  - A split of a file by scopes and every so many pages, which answers an array of PDFs, and a split of a page the file
+//    doesn't have, refused with the error that names the file and the piece.
 //
 // Each check runs on an engine of its own, loaded afresh, so a trap in one doesn't fail the next.
 //
@@ -54,6 +56,12 @@ function merge(files, options = '') {
     return engine().merge(new Uint8Array(pdfs), index, options);
 }
 
+/** A document of `count` pages, a section each. */
+function pagesXml(count) {
+    const sections = Array.from({ length: count }, (_, i) => `<section><layout><text>Page ${i + 1}</text></layout></section>`).join('');
+    return `<lpdf version="1"><document>${sections}</document></lpdf>`;
+}
+
 function expect(condition, what) {
     if (!condition) throw new Error(what);
 }
@@ -89,6 +97,23 @@ const checks = {
             `the merge without allow-restricted gave ${refusal instanceof Error ? refusal.stack : refusal}`);
         const merged = merge([{ name: 'limited.pdf', pdf: limited }], '{"allow-restricted": true}');
         expect(pages(merged) === 1 && !latin1(merged).includes('/Encrypt'), 'the merged file is not one unencrypted page');
+    },
+    'a split gives an array of PDFs, a piece for each scope or run'() {
+        const three = engine().render_pdf(pagesXml(3), undefined, undefined, undefined, false, new Uint8Array(randomBytes(32)));
+        expect(pages(three) === 3, `the file to split has ${pages(three)} pages, not 3`);
+        const scoped = engine().split(three, 'three.pdf', JSON.stringify(['1', '2-3']), '');
+        expect(Array.isArray(scoped) && scoped.every((p) => p instanceof Uint8Array), 'the split did not answer an array of Uint8Arrays');
+        expect(scoped.map(pages).join() === '1,2', `the pieces have ${scoped.map(pages).join()} pages, not 1,2`);
+        const every = engine().split_every(three, 'three.pdf', 2, '{"allow-signed": true}');
+        expect(every.map(pages).join() === '2,1', `the runs have ${every.map(pages).join()} pages, not 2,1`);
+        let refusal = null;
+        try {
+            engine().split(three, 'three.pdf', JSON.stringify(['4']), '');
+        } catch (e) {
+            refusal = e;
+        }
+        expect(refusal === 'three.pdf: piece 1 (4): the PDF has no page 4: it has 3 pages',
+            `the split of a page past the end gave ${refusal instanceof Error ? refusal.stack : refusal}`);
     },
 };
 

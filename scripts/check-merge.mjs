@@ -1,14 +1,17 @@
-// Checks what `merge` writes with two readers that share no code with the core: qpdf, which checks the structure of
-// each merged file, and pdf.js, Firefox's PDF viewer, which renders each page of a source and the page of the merged file
-// that stands for it, as it prints one, and compares them.
+// Checks what `merge` and `split` write with two readers that share no code with the core: qpdf, which checks the
+// structure of each merged file and each piece, and pdf.js, Firefox's PDF viewer, which renders each page of a source and
+// the page of the merged file or the piece that stands for it, as it prints one, and compares them.
 //
-//  - Every merged file passes `qpdf --check` with no warning, and holds no annotation.
-//  - Each page of a merged file is as big as its source page is shown, and renders like it: the same picture, with the
-//    layers that print and the annotations that print, each from its stored appearance.
+//  - Every merged file and every piece passes `qpdf --check` with no warning, and holds no annotation.
+//  - Each page of a merged file or a piece is as big as its source page is shown, and renders like it: the same picture,
+//    with the layers that print and the annotations that print, each from its stored appearance.
 //  - A blank side the core adds to a document of odd length is as big as the page before it, and shows nothing.
+//  - Each piece has the pages its scope or its run names, in the file's order. A piece made without a key, which draws
+//    the attribution line, is checked by qpdf and its page count only.
 //
 // The samples come from the core's own tests:
-//   LPDF_MERGE_OUT=<folder> cargo test --manifest-path src/core/Cargo.toml --lib writes_merge_samples_for_the_external_check
+//   LPDF_MERGE_OUT=<folder> cargo test --manifest-path src/core/Cargo.toml --lib -- \
+//       writes_merge_samples_for_the_external_check writes_split_samples_for_the_external_check
 //
 // Usage: node scripts/check-merge.mjs <folder> <pdfjs folder> [--png <folder>]   list the failures, exit 1 if any. The pdfjs
 //        folder holds node_modules with pdfjs-dist and its @napi-rs/canvas (`npm install --prefix <folder>
@@ -164,6 +167,32 @@ if (together.numPages !== index.length) {
     }
 }
 
+// Each file split, into a piece for each page and, for one file, into runs and scopes: `split/split.json` names the
+// source pages of each piece.
+const split = JSON.parse(fs.readFileSync(path.join(folder, 'split', 'split.json'), 'utf8')).pieces;
+const splitSources = new Map();
+let piecesChecked = 0;
+for (const entry of split) {
+    const pieceFile = path.join(folder, 'split', entry.piece);
+    const check = qpdfCheck(pieceFile);
+    if (check) failures.push(`split ${entry.piece}: qpdf --check: ${check}`);
+    const piece = await open(pieceFile);
+    piecesChecked++;
+    if (piece.numPages !== entry.pages.length) {
+        failures.push(`split ${entry.piece}: ${piece.numPages} pages, ${entry.pages.length} expected`);
+        continue;
+    }
+    if (!entry.licensed) continue;
+    if (!splitSources.has(entry.source)) splitSources.set(entry.source, await open(path.join(folder, 'sources', entry.source)));
+    for (let number = 1; number <= entry.pages.length; number++) {
+        await pair(`split ${entry.piece} page ${number} (${entry.source} page ${entry.pages[number - 1]})`, piece, number, splitSources.get(entry.source), entry.pages[number - 1]);
+    }
+}
+const splitNames = new Set(split.map((entry) => entry.source));
+for (const name of names) {
+    if (!splitNames.has(name)) failures.push(`${name}: no piece of it was checked`);
+}
+
 for (const name of names) {
     if (!(inked.get(name) > 0)) failures.push(`${name}: its source pages draw nothing, so the comparison shows nothing`);
 }
@@ -172,4 +201,4 @@ if (failures.length > 0) {
     console.error(`${failures.length} failure(s):\n${failures.map((f) => `  ${f}`).join('\n')}`);
     process.exit(1);
 }
-console.log(`check-merge: ${names.length} files merged alone and together, ${compared} pages compared with pdf.js, qpdf --check clean`);
+console.log(`check-merge: ${names.length} files merged alone and together and split into ${piecesChecked} pieces, ${compared} pages compared with pdf.js, qpdf --check clean`);
