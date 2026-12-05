@@ -6,8 +6,8 @@
 //    is a PDF, and an encrypted one has the cipher's /V in its /Encrypt dictionary.
 //  - A merge of two files, and a merge of a file whose owner restricts copying, refused without allow-restricted and
 //    merged with it, which reads AES-256 in the JS build.
-//  - A split of a file by scopes and every so many pages, which answers an array of PDFs, and a split of a page the file
-//    doesn't have, refused with the error that names the file and the piece.
+//  - A split of a file by scopes and every so many pages, which answers an array of PDFs, a split of a page the file
+//    doesn't have, refused with the error that names the file and the piece, and one of -1 pages a piece, refused.
 //
 // Each check runs on an engine of its own, loaded afresh, so a trap in one doesn't fail the next.
 //
@@ -114,6 +114,15 @@ const checks = {
         }
         expect(refusal === 'three.pdf: piece 1 (4): the PDF has no page 4: it has 3 pages',
             `the split of a page past the end gave ${refusal instanceof Error ? refusal.stack : refusal}`);
+        // A count crosses into the engine as a JS number, which an integer parameter would read -1 as 4294967295.
+        refusal = null;
+        try {
+            engine().split_every(three, 'three.pdf', -1, '');
+        } catch (e) {
+            refusal = e;
+        }
+        expect(refusal === 'three.pdf: a piece holds a whole number of pages, 1 or more, not -1',
+            `the split of -1 pages a piece gave ${refusal instanceof Error ? refusal.stack : refusal}`);
     },
 };
 

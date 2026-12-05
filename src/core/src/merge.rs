@@ -76,8 +76,9 @@ pub(crate) struct Source {
 pub(crate) enum Cut {
     /// A piece for each page scope, as the call wrote it: `3`, `2-4`, `1,3`, `last`, `odd`.
     Scopes(Vec<String>),
-    /// A piece for each run of so many pages, the last one shorter when they don't divide.
-    Every(u64),
+    /// A piece for each run of so many pages, the last one shorter when they don't divide: the count as the call gave
+    /// it, a JSON or a JS number, which the split checks is whole and 1 or more, so that its error names the file.
+    Every(f64),
 }
 
 /// Read the options of a `merge` call: an object of flags, or nothing.
@@ -239,8 +240,7 @@ fn split_file(source: &Source, cut: &Cut, options: &Options, licensed: bool) -> 
                 .collect::<Result<Vec<_>, _>>()?;
             Planned::Scopes(parsed)
         }
-        Cut::Every(0) => return Err("a piece holds 1 page or more, not 0".to_string()),
-        Cut::Every(each) => Planned::Every(usize::try_from(*each).unwrap_or(usize::MAX)),
+        Cut::Every(each) => Planned::Every(pages_a_piece(*each)?),
     };
     let src = open(source, options, "split")?;
     let pages: Vec<(u32, ObjectId)> = src.get_pages().into_iter().collect();
@@ -292,6 +292,17 @@ fn split_file(source: &Source, cut: &Cut, options: &Options, licensed: bool) -> 
         crate::memory::check()?;
     }
     Ok(made)
+}
+
+/// The pages of each piece of a split every so many pages, from the count the call gave: a whole number, 1 or more. A
+/// count past `usize::MAX` is all of the file, as any count past its pages is.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn pages_a_piece(each: f64) -> Result<usize, String> {
+    if each >= 1.0 && each.fract() == 0.0 {
+        Ok(each as usize)
+    } else {
+        Err(format!("a piece holds a whole number of pages, 1 or more, not {each}"))
+    }
 }
 
 /// A split's pieces as the call gave them, read before the file is: each scope with the text it was written as, or the

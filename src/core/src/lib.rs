@@ -323,9 +323,10 @@ impl LpdfEngine {
     }
 
     /// Split an existing PDF into pieces of `pages` pages each, the last one shorter when they don't divide, as `split`
-    /// does: `split_every(pdf, name, 1, options)` is a file for each page.
-    pub fn split_every(&self, pdf: &[u8], name: &str, pages: u32, options: &str) -> Result<Vec<JsValue>, JsValue> {
-        Self::pieces_to_js(self.split_pdf(pdf, name, &merge::Cut::Every(u64::from(pages)), options))
+    /// does: `split_every(pdf, name, 1, options)` is a file for each page. `pages` is a JS number, which the split
+    /// refuses, naming the file, when it is not whole and 1 or more: an integer type would read -1 as 4294967295.
+    pub fn split_every(&self, pdf: &[u8], name: &str, pages: f64, options: &str) -> Result<Vec<JsValue>, JsValue> {
+        Self::pieces_to_js(self.split_pdf(pdf, name, &merge::Cut::Every(pages), options))
     }
 
     pub fn render(&self, xml: &str) -> String {

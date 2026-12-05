@@ -450,7 +450,7 @@ fn split_request(req: &mut serde_json::Value, licensed: bool, before: i64) -> Re
     let every = req.get("every").filter(|v| !v.is_null());
     let cut = match (pieces, every) {
         (Some(pieces), None) => merge::parse_pieces(pieces)?,
-        (None, Some(every)) => merge::Cut::Every(every.as_u64().ok_or_else(|| {
+        (None, Some(every)) => merge::Cut::Every(every.as_f64().ok_or_else(|| {
             format!("every is the number of pages a piece holds, from 1 up, not {every}")
         })?),
         (Some(_), Some(_)) => return Err("give the split its pieces or every, not both".to_string()),
@@ -1254,9 +1254,12 @@ mod tests {
         let error = |fields: serde_json::Value| split(fields)["error"].as_str().unwrap_or("no error").to_string();
         assert_eq!(error(serde_json::json!({ "pieces": ["1"], "every": 1 })), "give the split its pieces or every, not both");
         assert_eq!(error(serde_json::json!({})), "request missing 'pieces' or 'every': give the split its pieces");
-        assert_eq!(error(serde_json::json!({ "every": 0 })), "a.pdf: a piece holds 1 page or more, not 0");
-        assert_eq!(error(serde_json::json!({ "every": -1 })), "every is the number of pages a piece holds, from 1 up, not -1");
-        assert_eq!(error(serde_json::json!({ "every": 1.5 })), "every is the number of pages a piece holds, from 1 up, not 1.5");
+        // A count that is not whole and 1 or more is the split's error, which names the file; one that is no number
+        // is the request's.
+        assert_eq!(error(serde_json::json!({ "every": 0 })), "a.pdf: a piece holds a whole number of pages, 1 or more, not 0");
+        assert_eq!(error(serde_json::json!({ "every": -1 })), "a.pdf: a piece holds a whole number of pages, 1 or more, not -1");
+        assert_eq!(error(serde_json::json!({ "every": 1.5 })), "a.pdf: a piece holds a whole number of pages, 1 or more, not 1.5");
+        assert_eq!(error(serde_json::json!({ "every": "2" })), "every is the number of pages a piece holds, from 1 up, not \"2\"");
         assert_eq!(error(serde_json::json!({ "every": 1, "options": { "double-sided": true } })), "the split has no option 'double-sided'");
         assert_eq!(
             error(serde_json::json!({ "pieces": ["1", "40-41"] })),

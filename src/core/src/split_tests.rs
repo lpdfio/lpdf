@@ -100,7 +100,7 @@ fn a_page_number_is_a_scope_too() {
 #[test]
 fn every_n_pages_cuts_runs_of_n_and_the_last_piece_is_shorter() {
     let seven = file("c", &[LETTER; 7]);
-    let runs = |each: u64| pieces("c.pdf", &seven, &Cut::Every(each), Options::default()).iter().map(|p| labels(p)).collect::<Vec<_>>();
+    let runs = |each: u32| pieces("c.pdf", &seven, &Cut::Every(f64::from(each)), Options::default()).iter().map(|p| labels(p)).collect::<Vec<_>>();
     assert_eq!(runs(3), [of_c(&[1, 2, 3]), of_c(&[4, 5, 6]), of_c(&[7])]);
     assert_eq!(runs(7), [of_c(&[1, 2, 3, 4, 5, 6, 7])]);
     assert_eq!(runs(100), [of_c(&[1, 2, 3, 4, 5, 6, 7])], "more pages a piece than the file has is one piece");
@@ -122,7 +122,7 @@ fn a_piece_takes_the_files_version() {
     let mut builder = Builder::new("1.3");
     builder.page(LETTER, "old");
     builder.page(LETTER, "older");
-    for piece in pieces("old.pdf", &builder.save(), &Cut::Every(1), Options::default()) {
+    for piece in pieces("old.pdf", &builder.save(), &Cut::Every(1.0), Options::default()) {
         assert!(piece.starts_with(b"%PDF-1.3"));
     }
 }
@@ -168,7 +168,7 @@ fn a_piece_holds_only_the_layers_its_pages_draw() {
     let font = builder.font;
     builder.page_dict(layered).set("Resources", dictionary! { "Font" => dictionary! { "F1" => font }, "Properties" => dictionary! { "MC0" => group } });
     builder.catalog.set("OCProperties", dictionary! { "OCGs" => vec![Object::from(group)], "D" => dictionary! { "ON" => vec![Object::from(group)] } });
-    let made = pieces("layers.pdf", &builder.save(), &Cut::Every(1), Options::default());
+    let made = pieces("layers.pdf", &builder.save(), &Cut::Every(1.0), Options::default());
     let has_layers = |piece: &[u8]| reopen(piece).catalog().unwrap().has(b"OCProperties");
     assert!(has_layers(&made[0]), "the layered page's piece carries its layer");
     assert!(!has_layers(&made[1]), "the plain page's piece has none");
@@ -227,7 +227,14 @@ fn a_scope_that_is_not_one_is_an_error_that_names_the_piece_before_the_file_is_r
 #[test]
 fn a_call_with_no_pieces_or_with_no_page_a_piece_is_an_error() {
     assert_eq!(error("c.pdf", &five(), &scopes(&[]), Options::default()), "c.pdf: no pieces were given: give split at least one page scope");
-    assert_eq!(error("c.pdf", &five(), &Cut::Every(0), Options::default()), "c.pdf: a piece holds 1 page or more, not 0");
+    for (each, written) in [(0.0, "0"), (-1.0, "-1"), (1.5, "1.5"), (f64::NAN, "NaN"), (f64::INFINITY, "inf")] {
+        assert_eq!(
+            error("c.pdf", &five(), &Cut::Every(each), Options::default()),
+            format!("c.pdf: a piece holds a whole number of pages, 1 or more, not {written}"),
+        );
+    }
+    // A count past the file's pages, as large as a number gets, is one piece of all of it.
+    assert_eq!(pieces("c.pdf", &five(), &Cut::Every(f64::MAX), Options::default()).len(), 1);
 }
 
 #[test]
@@ -253,27 +260,27 @@ fn a_split_every_n_pages_past_the_limit_is_an_error_that_names_it() {
     let pdf = builder.save();
     let pages = MAX_PIECES + 1;
     assert_eq!(
-        error("run.pdf", &pdf, &Cut::Every(1), Options::default()),
+        error("run.pdf", &pdf, &Cut::Every(1.0), Options::default()),
         format!("run.pdf: split makes {MAX_PIECES} pieces at most, and 1 page a piece makes {pages} of the PDF's {pages} pages"),
     );
     assert_eq!(
-        error("run.pdf", &pdf, &Cut::Every(0), Options::default()),
-        "run.pdf: a piece holds 1 page or more, not 0",
+        error("run.pdf", &pdf, &Cut::Every(0.0), Options::default()),
+        "run.pdf: a piece holds a whole number of pages, 1 or more, not 0",
     );
 }
 
 #[test]
 fn a_file_that_is_not_a_pdf_has_no_pages_or_cannot_be_read_is_an_error_that_names_it() {
-    assert_eq!(error("notes.txt", b"hello", &Cut::Every(1), Options::default()), "notes.txt: the file is not a PDF: it doesn't start with %PDF-");
+    assert_eq!(error("notes.txt", b"hello", &Cut::Every(1.0), Options::default()), "notes.txt: the file is not a PDF: it doesn't start with %PDF-");
     let good = five();
-    assert!(error("cut.pdf", &good[..good.len() / 2], &Cut::Every(1), Options::default()).starts_with("cut.pdf: the PDF could not be read"));
-    assert_eq!(error("none.pdf", &Builder::new("1.7").save(), &Cut::Every(1), Options::default()), "none.pdf: the PDF has no pages");
+    assert!(error("cut.pdf", &good[..good.len() / 2], &Cut::Every(1.0), Options::default()).starts_with("cut.pdf: the PDF could not be read"));
+    assert_eq!(error("none.pdf", &Builder::new("1.7").save(), &Cut::Every(1.0), Options::default()), "none.pdf: the PDF has no pages");
 }
 
 #[test]
 fn a_file_that_needs_a_password_to_open_is_refused() {
     assert_eq!(
-        error("contract.pdf", &locked("all", Some("open")), &Cut::Every(1), Options::default()),
+        error("contract.pdf", &locked("all", Some("open")), &Cut::Every(1.0), Options::default()),
         "contract.pdf: the PDF needs a password to open, and a split can't open it: remove the password first",
     );
 }
@@ -282,10 +289,10 @@ fn a_file_that_needs_a_password_to_open_is_refused() {
 fn an_owner_restriction_is_refused_unless_allowed() {
     let restricted = locked("print", None);
     assert_eq!(
-        error("limited.pdf", &restricted, &Cut::Every(1), Options::default()),
+        error("limited.pdf", &restricted, &Cut::Every(1.0), Options::default()),
         "limited.pdf: the owner restricts printing or copying: set the allow-restricted option to split it anyway",
     );
-    let made = pieces("limited.pdf", &restricted, &Cut::Every(1), Options { allow_restricted: true, ..Options::default() });
+    let made = pieces("limited.pdf", &restricted, &Cut::Every(1.0), Options { allow_restricted: true, ..Options::default() });
     let doc = reopen(&made[0]);
     assert!(!doc.is_encrypted() && !String::from_utf8_lossy(&made[0]).contains("/Encrypt"), "the piece is open");
     assert!(text(form(&doc, 1)).contains("BT"), "and draws the page's text");
@@ -294,12 +301,12 @@ fn an_owner_restriction_is_refused_unless_allowed() {
 #[test]
 fn a_signature_is_refused_unless_allowed() {
     assert_eq!(
-        error("signed.pdf", &signature_file(true, false), &Cut::Every(1), Options::default()),
+        error("signed.pdf", &signature_file(true, false), &Cut::Every(1.0), Options::default()),
         "signed.pdf: the file is signed, and a split can't keep a signature, which covers the bytes of its own file: \
          set the allow-signed option to split it without the signature",
     );
-    assert!(error("certified.pdf", &signature_file(false, true), &Cut::Every(1), Options::default()).starts_with("certified.pdf: the file is signed"));
-    let made = pieces("signed.pdf", &signature_file(true, false), &Cut::Every(1), Options { allow_signed: true, ..Options::default() });
+    assert!(error("certified.pdf", &signature_file(false, true), &Cut::Every(1.0), Options::default()).starts_with("certified.pdf: the file is signed"));
+    let made = pieces("signed.pdf", &signature_file(true, false), &Cut::Every(1.0), Options { allow_signed: true, ..Options::default() });
     let text = String::from_utf8_lossy(&made[0]);
     assert!(!text.contains("ByteRange") && !text.contains("AcroForm"), "the signature and the form are gone");
 }
@@ -321,7 +328,7 @@ fn an_error_in_a_page_names_the_file_the_piece_and_the_page() {
         let id = b.page(LETTER, "c");
         b.annotate(id, dictionary! { "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx", "F" => 4, "Rect" => rect([0.0, 0.0, 10.0, 10.0]), "V" => Object::string_literal("x") });
         b.save()
-    }, &Cut::Every(2), Options::default());
+    }, &Cut::Every(2.0), Options::default());
     assert!(e.starts_with("book.pdf: piece 2 (3): page 3: "), "a piece of one page by its number: {e}");
 }
 
@@ -373,11 +380,11 @@ fn the_engine_takes_the_file_by_its_name_and_reads_its_options() {
     let engine = LpdfEngine::new("");
     let made = engine.split_pdf(&pdf, "c.pdf", &scopes(&["2", "4-5"]), r#"{"allow-signed":true}"#).expect("splits");
     assert_eq!(made.iter().map(|p| labels(p)).collect::<Vec<_>>(), [of_c(&[2]), of_c(&[4, 5])]);
-    assert_eq!(engine.split_pdf(&pdf, "c.pdf", &Cut::Every(2), "").map(|p| p.len()), Ok(3));
-    assert_eq!(engine.split_pdf(&pdf, "c.pdf", &Cut::Every(2), r#"{"double-sided":true}"#).err().unwrap(), "the split has no option 'double-sided'");
-    assert!(engine.split_pdf(&pdf, "c.pdf", &Cut::Every(2), "{").err().unwrap().starts_with("the split options could not be read"));
+    assert_eq!(engine.split_pdf(&pdf, "c.pdf", &Cut::Every(2.0), "").map(|p| p.len()), Ok(3));
+    assert_eq!(engine.split_pdf(&pdf, "c.pdf", &Cut::Every(2.0), r#"{"double-sided":true}"#).err().unwrap(), "the split has no option 'double-sided'");
+    assert!(engine.split_pdf(&pdf, "c.pdf", &Cut::Every(2.0), "{").err().unwrap().starts_with("the split options could not be read"));
     assert_eq!(
-        engine.split_pdf(&pdf, "", &Cut::Every(2), "").err().unwrap(),
+        engine.split_pdf(&pdf, "", &Cut::Every(2.0), "").err().unwrap(),
         "the file has no name: give it the file's name, which every error about it names",
     );
 }
@@ -385,7 +392,7 @@ fn the_engine_takes_the_file_by_its_name_and_reads_its_options() {
 #[test]
 fn the_same_file_splits_to_the_same_bytes() {
     let pdf = five();
-    assert_eq!(pieces("c.pdf", &pdf, &Cut::Every(2), Options::default()), pieces("c.pdf", &pdf, &Cut::Every(2), Options::default()));
+    assert_eq!(pieces("c.pdf", &pdf, &Cut::Every(2.0), Options::default()), pieces("c.pdf", &pdf, &Cut::Every(2.0), Options::default()));
 }
 
 // ── The corpus, and the samples the external check reads ──────────────────────
@@ -397,7 +404,7 @@ fn each_file_of_the_corpus_and_each_synthetic_one_splits_into_a_piece_for_each_p
     files.extend(synthetic());
     for (name, bytes) in &files {
         let count = Document::load_mem(bytes).expect("a PDF").get_pages().len();
-        let made = pieces(name, bytes, &Cut::Every(1), options);
+        let made = pieces(name, bytes, &Cut::Every(1.0), options);
         assert_eq!(made.len(), count, "{name}: a piece for each page");
         for piece in &made {
             assert_eq!(reopen(piece).get_pages().len(), 1, "{name}");
@@ -441,11 +448,11 @@ fn writes_split_samples_for_the_external_check() {
         }
     };
     for (name, bytes) in &files {
-        write(name, bytes, &Cut::Every(1), true, "page-");
+        write(name, bytes, &Cut::Every(1.0), true, "page-");
     }
     let (name, turned) = files.iter().find(|(name, _)| name == "synthetic-turned-cropped-and-mixed.pdf").expect("the turned file");
-    write(name, turned, &Cut::Every(5), true, "every-5-");
+    write(name, turned, &Cut::Every(5.0), true, "every-5-");
     write(name, turned, &scopes(&["odd", "2-4,9", "last"]), true, "scope-");
-    write(name, turned, &Cut::Every(5), false, "unlicensed-every-5-");
+    write(name, turned, &Cut::Every(5.0), false, "unlicensed-every-5-");
     std::fs::write(dir.join("split.json"), json!({ "pieces": index }).to_string()).expect("the index");
 }
