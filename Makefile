@@ -194,23 +194,25 @@ check-ocg:
 	node scripts/check-ocg.mjs target/ocg-samples target/pdfjs
 
 # check-merge has the core merge every file of the corpus (`test/merge-corpus`) and a set of files built for the
-# structures it lacks, each alone and all in one PDF with a blank side after each document of odd length, and checks
-# the output with two readers that share no code with the core: qpdf (`qpdf --check`, no warning) and pdf.js, which renders
-# each page of a source and the page that stands for it as it prints one, and compares them (`scripts/check-merge.mjs`).
-# Installs pdf.js in target/pdfjs on first use; needs Node, npm and qpdf. `MERGE_PNG=<folder>` keeps the pairs that differ.
+# structures it lacks, each alone and all in one PDF with a blank side after each document of odd length, and split each
+# into a piece for each page, and one into runs and scopes, and checks the output with two readers that share no code
+# with the core: qpdf (`qpdf --check`, no warning) and pdf.js, which renders each page of a source and the page that
+# stands for it as it prints one, and compares them (`scripts/check-merge.mjs`). Installs pdf.js in target/pdfjs on first
+# use; needs Node, npm and qpdf. `MERGE_PNG=<folder>` keeps the pairs that differ.
 check-merge:
 	@echo ""
 	@echo "-------------------------------"
-	@echo ">>> Checking merged PDFs with qpdf and pdf.js..."
+	@echo ">>> Checking merged and split PDFs with qpdf and pdf.js..."
 	@echo ""
 	test -f target/pdfjs/node_modules/pdfjs-dist/package.json && grep -q '"version": "$(PDFJS_VERSION)"' target/pdfjs/node_modules/pdfjs-dist/package.json \
 		|| npm install --prefix target/pdfjs --no-audit --no-fund --no-save pdfjs-dist@$(PDFJS_VERSION)
 	rm -rf target/merge-samples && mkdir -p target/merge-samples
-	LPDF_MERGE_OUT="$(CURDIR)/target/merge-samples" cargo test --manifest-path src/core/Cargo.toml --lib writes_merge_samples_for_the_external_check
+	LPDF_MERGE_OUT="$(CURDIR)/target/merge-samples" cargo test --manifest-path src/core/Cargo.toml --lib -- \
+		writes_merge_samples_for_the_external_check writes_split_samples_for_the_external_check
 	node scripts/check-merge.mjs target/merge-samples target/pdfjs $(if $(MERGE_PNG),--png $(MERGE_PNG))
 
 # check-js-build builds the engine for Node as the release does, with wasm-pack and its wasm-opt, and runs it through a
-# render, renders encrypted with AES-256 and RC4-128, and merges (`scripts/check-js-build.mjs`): the core's tests run
+# render, renders encrypted with AES-256 and RC4-128, merges and splits (`scripts/check-js-build.mjs`): the core's tests run
 # natively, so they can't see a fault that only the JS build's code has. Needs wasm-pack, the wasm32-unknown-unknown
 # target and Node.
 check-js-build:

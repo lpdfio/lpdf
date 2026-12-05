@@ -357,8 +357,9 @@ pub(crate) fn stamp(pdf: &[u8], stamps: &[Stamp], options: &Options, images: &Im
     Ok(out)
 }
 
-/// The 0-based pages a stamp's scope names in a PDF of `count` pages. A page number past the end is an error.
-fn pages_of(scope: &PageScope, count: usize) -> Result<Vec<usize>, String> {
+/// The 0-based pages a scope names in a PDF of `count` pages, for a stamp and a split. A page number past the end is an
+/// error.
+pub(crate) fn pages_of(scope: &PageScope, count: usize) -> Result<Vec<usize>, String> {
     if let PageScope::Pages(ranges) = scope {
         for range in ranges {
             let past = |page: u32| page as usize > count;

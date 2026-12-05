@@ -4,11 +4,11 @@
 //! the timeout and PHP's `max_execution_time` doesn't stop a call into C. So the render stops itself. The request
 //! carries the timeout, the render starts its deadline with `start`, and the layout, the data binding and the PDF
 //! writer ask `check` as they go: `check_now` once a page, `check` once a node, which reads the clock every
-//! `CHECKS_PER_READ` calls. A merge and a stamp start theirs with `start_merge` and `start_stamp`, so the error names
-//! what ran past its timeout, and ask `check_now` once a page. Past the deadline, the check unwinds the render with
-//! `resume_unwind`, which skips the panic hook, to the `catch_unwind` of the library's entry point, which answers the
-//! timeout's error (`TimedOut`). Each frame frees what it holds on the way out, and what a render keeps for the thread
-//! is reset when the next one starts.
+//! `CHECKS_PER_READ` calls. A merge, a split and a stamp start theirs with `start_merge`, `start_split` and
+//! `start_stamp`, so the error names what ran past its timeout, and ask `check_now` once a page. Past the deadline, the
+//! check unwinds the render with `resume_unwind`, which skips the panic hook, to the `catch_unwind` of the library's
+//! entry point, which answers the timeout's error (`TimedOut`). Each frame frees what it holds on the way out, and what
+//! a render keeps for the thread is reset when the next one starts.
 //!
 //! The WebAssembly builds abort on a panic and can't unwind, so they compile the checks out: their hosts stop a render
 //! that runs past its timeout themselves, by ending the process, at an epoch deadline, or by ending the worker.
@@ -20,6 +20,9 @@
 use std::cell::Cell;
 #[cfg(not(target_family = "wasm"))]
 use std::time::{Duration, Instant};
+
+#[cfg(not(target_family = "wasm"))]
+use crate::memory::Work;
 
 /// How many calls of `check` pass between two reads of the clock. A read takes tens of nanoseconds and a node of the
 /// layout about a microsecond, so the clock costs a render nothing to speak of, and a render runs at most a fraction
@@ -39,43 +42,27 @@ thread_local! {
     static CHECKS: Cell<u32> = const { Cell::new(0) };
 }
 
-/// What a deadline is for, so that the error of a timeout names it.
-#[cfg(not(target_family = "wasm"))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Work {
-    Render,
-    Merge,
-    Stamp,
-    /// The reading of an invoice's values, `extractInvoiceData`.
-    Extract,
-}
-
 /// What a render past its deadline unwinds with, to the library's entry point: the timeout it had.
 #[cfg(not(target_family = "wasm"))]
 pub(crate) struct TimedOut {
     /// The timeout, in seconds.
     pub seconds: f64,
-    /// What ran past it: a render, a merge, a stamp or the reading of an invoice.
+    /// What ran past it: a render, a merge, a split, a stamp or the reading of an invoice.
     pub work: Work,
 }
 
 #[cfg(not(target_family = "wasm"))]
 impl TimedOut {
-    /// The error of a render, a merge, a stamp or the reading of an invoice that ran past its timeout, which names the
-    /// timeout.
+    /// The error of a render, a merge, a split, a stamp or the reading of an invoice that ran past its timeout, which
+    /// names the timeout.
     pub(crate) fn error(&self) -> String {
         let unit = if self.seconds == 1.0 { "second" } else { "seconds" };
-        let (what, parts) = match self.work {
-            Work::Render => ("render", "render the document in smaller parts"),
-            Work::Merge => ("merge", "merge the files in smaller groups"),
-            Work::Stamp => ("stamp", "stamp the pages in smaller groups"),
-            Work::Extract => {
-                return format!(
-                    "the reading of the invoice ran past its timeout of {} {unit}: a longer timeout in the engine's \
-                    options reads it, where the call takes them",
-                    self.seconds
-                );
-            }
+        let Some((what, parts)) = self.work.name_and_parts() else {
+            return format!(
+                "the reading of the invoice ran past its timeout of {} {unit}: a longer timeout in the engine's \
+                options reads it, where the call takes them",
+                self.seconds
+            );
         };
         format!(
             "the {what} ran past its timeout of {} {unit}: raise the timeout in the engine's options, or {parts}",
@@ -116,6 +103,12 @@ pub(crate) fn start_merge(seconds: f64) -> Deadline {
     begin(seconds, Work::Merge)
 }
 
+/// Start the deadline of a split that may run `seconds` from now, whose error names a split, not a render.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn start_split(seconds: f64) -> Deadline {
+    begin(seconds, Work::Split)
+}
+
 /// Start the deadline of a stamp that may run `seconds` from now, whose error names a stamp, not a render.
 #[cfg(not(target_family = "wasm"))]
 pub(crate) fn start_stamp(seconds: f64) -> Deadline {
@@ -125,7 +118,7 @@ pub(crate) fn start_stamp(seconds: f64) -> Deadline {
 /// Start the deadline of the reading of an invoice that may run `seconds` from now, whose error names it.
 #[cfg(not(target_family = "wasm"))]
 pub(crate) fn start_extract(seconds: f64) -> Deadline {
-    begin(seconds, Work::Extract)
+    begin(seconds, Work::Reading)
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -150,6 +143,12 @@ pub(crate) fn start(_seconds: f64) -> Deadline {
 /// The WebAssembly builds keep no deadline: their hosts stop a merge themselves.
 #[cfg(target_family = "wasm")]
 pub(crate) fn start_merge(_seconds: f64) -> Deadline {
+    Deadline(())
+}
+
+/// The WebAssembly builds keep no deadline: their hosts stop a split themselves.
+#[cfg(target_family = "wasm")]
+pub(crate) fn start_split(_seconds: f64) -> Deadline {
     Deadline(())
 }
 
@@ -243,14 +242,15 @@ mod tests {
             .map(|timed_out| timed_out.work)
         };
         assert_eq!(unwound(start_merge), Some(Work::Merge));
+        assert_eq!(unwound(start_split), Some(Work::Split));
         assert_eq!(unwound(start_stamp), Some(Work::Stamp));
-        assert_eq!(unwound(start_extract), Some(Work::Extract));
+        assert_eq!(unwound(start_extract), Some(Work::Reading));
         assert_eq!(unwound(start), Some(Work::Render));
     }
 
     #[test]
     fn the_reading_of_an_invoice_past_its_timeout_names_the_reading() {
-        let error = TimedOut { seconds: 5.0, work: Work::Extract }.error();
+        let error = TimedOut { seconds: 5.0, work: Work::Reading }.error();
         assert!(error.starts_with("the reading of the invoice ran past its timeout of 5 seconds: a longer timeout"), "{error}");
     }
 
@@ -290,6 +290,9 @@ mod tests {
         let merge = TimedOut { seconds: 5.0, work: Work::Merge }.error();
         assert!(merge.starts_with("the merge ran past its timeout of 5 seconds: "), "{merge}");
         assert!(merge.ends_with("merge the files in smaller groups"), "{merge}");
+        let split = TimedOut { seconds: 5.0, work: Work::Split }.error();
+        assert!(split.starts_with("the split ran past its timeout of 5 seconds: "), "{split}");
+        assert!(split.ends_with("split fewer pages at a time"), "{split}");
         let stamp = TimedOut { seconds: 5.0, work: Work::Stamp }.error();
         assert!(stamp.starts_with("the stamp ran past its timeout of 5 seconds: "), "{stamp}");
         assert!(stamp.ends_with("stamp the pages in smaller groups"), "{stamp}");

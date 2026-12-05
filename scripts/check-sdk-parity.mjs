@@ -50,10 +50,11 @@ const EXPECTED = {
     // options of the call, written by hand in each SDK, as the core reads them (`stamp.rs`).
     StampAttr: ['image', 'page', 'x', 'y', 'anchor', 'width', 'height', 'align', 'justify', 'scale', 'max-grow'],
     StampOptions: ['allow-signed'],
-    // A merge of existing PDFs: a file to merge, and the options of the call, written by hand in each SDK, as the core
-    // reads them (`merge.rs`).
-    MergeSource: ['name', 'pdf'],
+    // A merge and a split of existing PDFs: a file to merge or split, and the options of each call, written by hand in
+    // each SDK, as the core reads them (`merge.rs`).
+    PdfSource: ['name', 'pdf'],
     MergeOptions: ['allow-signed', 'allow-restricted', 'double-sided'],
+    SplitOptions: ['allow-signed', 'allow-restricted'],
 };
 for (const element of ['column', 'row', 'grid', 'list', 'li', 'frame', 'link', 'divider', 'span', 'code-span', 'img',
     'shape', 'barcode', 'text', 'code', 'td', 'thead', 'tr', 'table', 'field', 'bookmark']) {

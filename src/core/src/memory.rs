@@ -36,8 +36,33 @@ thread_local! {
     static PASSED: Cell<bool> = const { Cell::new(false) };
     /// The cap of the render going on, in megabytes, for its error.
     static CAP_MB: Cell<u32> = const { Cell::new(DEFAULT_CAP_MB) };
-    /// Whether what goes on under the cap is the reading of an invoice, for its error.
-    static READING: Cell<bool> = const { Cell::new(false) };
+    /// What goes on under the cap, for its error.
+    static WORK: Cell<Work> = const { Cell::new(Work::Render) };
+}
+
+/// What a memory cap or a deadline (`deadline.rs`) is for, so that the error of each names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Work {
+    Render,
+    Merge,
+    Split,
+    Stamp,
+    /// The reading of an invoice's values, `extractInvoiceData`.
+    Reading,
+}
+
+impl Work {
+    /// The work's name in its errors, and how to do it in smaller parts, which the errors of its cap and of its timeout
+    /// give beside a larger limit: `None` for the reading of an invoice, which has no parts.
+    pub(crate) fn name_and_parts(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Work::Render => Some(("render", "render the document in smaller parts")),
+            Work::Merge => Some(("merge", "merge the files in smaller groups")),
+            Work::Split => Some(("split", "split fewer pages at a time")),
+            Work::Stamp => Some(("stamp", "stamp the pages in smaller groups")),
+            Work::Reading => None,
+        }
+    }
 }
 
 /// The system's allocator, counting the bytes it holds for this thread.
@@ -179,24 +204,23 @@ pub(crate) fn start(cap_mb: u32) -> Cap {
 /// Start the cap of a render that began at `mark`, before its cap was known: what it held since, freed or not, counts
 /// too.
 pub(crate) fn start_from(cap_mb: u32, mark: i64) -> Cap {
+    start_work_from(cap_mb, mark, Work::Render)
+}
+
+/// Start the cap of `work`, `start` whose error names a merge, a split, a stamp or the reading of an invoice instead
+/// of a render.
+#[allow(dead_code, reason = "the WASI binary starts its caps with `start_work_from`")]
+pub(crate) fn start_work(cap_mb: u32, work: Work) -> Cap {
+    start_work_from(cap_mb, mark(), work)
+}
+
+/// Start the cap of `work` that began at `mark`, `start_from` whose error names the work.
+pub(crate) fn start_work_from(cap_mb: u32, mark: i64, work: Work) -> Cap {
     CAP_MB.set(cap_mb);
-    READING.set(false);
+    WORK.set(work);
     LIMIT.set(mark + i64::from(cap_mb) * BYTES_PER_MB);
     PASSED.set(PEAK.get() > LIMIT.get());
     Cap(())
-}
-
-/// Start the cap of the reading of an invoice, `start` whose error names the reading instead of a render.
-#[allow(dead_code, reason = "the WASI binary starts its cap with `start_read_from`")]
-pub(crate) fn start_read(cap_mb: u32) -> Cap {
-    start_read_from(cap_mb, mark())
-}
-
-/// Start the cap of the reading of an invoice that began at `mark`, `start_from` whose error names the reading.
-pub(crate) fn start_read_from(cap_mb: u32, mark: i64) -> Cap {
-    let cap = start_from(cap_mb, mark);
-    READING.set(true);
-    cap
 }
 
 /// Mark the start of a render whose cap starts later, with `start_from`: the bytes this thread holds now, from which
@@ -211,7 +235,7 @@ impl Drop for Cap {
     fn drop(&mut self) {
         LIMIT.set(i64::MAX);
         PASSED.set(false);
-        READING.set(false);
+        WORK.set(Work::Render);
     }
 }
 
@@ -240,18 +264,14 @@ pub(crate) fn reserve(bytes: u64) -> Result<(), String> {
 }
 
 fn past_cap() -> String {
-    if READING.get() {
+    let cap = CAP_MB.get();
+    let Some((what, parts)) = WORK.get().name_and_parts() else {
         return format!(
-            "the reading of the invoice needs more memory than its cap of {} MB: a larger cap in the engine's options \
-            reads it, where the call takes them",
-            CAP_MB.get()
+            "the reading of the invoice needs more memory than its cap of {cap} MB: a larger cap in the engine's \
+            options reads it, where the call takes them"
         );
-    }
-    format!(
-        "the render needs more memory than its cap of {} MB: raise the cap in the engine's options, or render the \
-        document in smaller parts",
-        CAP_MB.get()
-    )
+    };
+    format!("the {what} needs more memory than its cap of {cap} MB: raise the cap in the engine's options, or {parts}")
 }
 
 #[cfg(test)]
@@ -317,7 +337,7 @@ mod tests {
     #[test]
     fn the_cap_of_a_reading_names_the_reading_until_its_guard_drops() {
         {
-            let _cap = start_read(1);
+            let _cap = start_work(1, Work::Reading);
             let _held = vec![0u8; 2 * BYTES_PER_MB as usize];
             let error = check().unwrap_err();
             assert!(error.starts_with("the reading of the invoice needs more memory than its cap of 1 MB"), "{error}");
@@ -325,6 +345,25 @@ mod tests {
         let _cap = start(1);
         let _held = vec![0u8; 2 * BYTES_PER_MB as usize];
         assert!(check().unwrap_err().starts_with("the render needs more memory"));
+    }
+
+    #[test]
+    fn the_cap_of_a_merge_a_split_or_a_stamp_names_the_work_and_what_to_do() {
+        for (work, error) in [
+            (Work::Merge, "the merge needs more memory than its cap of 1 MB: raise the cap in the engine's options, or \
+                merge the files in smaller groups"),
+            (Work::Split, "the split needs more memory than its cap of 1 MB: raise the cap in the engine's options, or \
+                split fewer pages at a time"),
+            (Work::Stamp, "the stamp needs more memory than its cap of 1 MB: raise the cap in the engine's options, or \
+                stamp the pages in smaller groups"),
+        ] {
+            let _cap = start_work(1, work);
+            let _held = vec![0u8; 2 * BYTES_PER_MB as usize];
+            assert_eq!(check().unwrap_err(), error);
+        }
+        let _cap = start(1);
+        let _held = vec![0u8; 2 * BYTES_PER_MB as usize];
+        assert!(check().unwrap_err().starts_with("the render needs more memory"), "the work ends with its cap");
     }
 
     #[test]

@@ -2,7 +2,8 @@
 //! the native library (`src/core-ffi`) takes one in `lpdf_invoke` and returns its answer. Both answer through `answer`.
 //!
 //! ```json
-//! { "method": "render" | "render_tree" | "render_pdf" | "render_tree_pdf" | "stamp" | "merge" | "check_license",
+//! { "method": "render" | "render_tree" | "render_pdf" | "render_tree_pdf" | "stamp" | "merge" | "split"
+//!     | "check_license",
 //!   "key": "…", "input": "…xml or json…", "now": 1790812800 }
 //! ```
 //! - `render` / `render_tree` return the RenderTree JSON string directly.
@@ -19,6 +20,12 @@
 //!   It takes no `input`, but `sources`, a list of files, each with its `name` and its `pdf` as base64, and
 //!   `options`, an object of `allow-signed`, `allow-restricted` and `double-sided`, each off by default:
 //!   `{ "method": "merge", "sources": [{ "name": "a.pdf", "pdf": "…" }], "options": { "double-sided": true } }`.
+//! - `split` splits an existing PDF into pieces, each made for printing as a merge makes it, and returns
+//!   `{ "pdfs": ["<base64>", …] }`, one a piece in the order given, or `{ "error": "…" }`. It takes no `input`, but
+//!   `source`, the file with its `name` and its `pdf` as base64, either `pieces`, a list of page scopes, one a
+//!   piece, or `every`, the number of pages a piece, the last one shorter, and `options`, an object of
+//!   `allow-signed` and `allow-restricted`, each off by default:
+//!   `{ "method": "split", "source": { "name": "a.pdf", "pdf": "…" }, "pieces": ["1", "2-last"] }`.
 //! - `check_license` reports what `key` is — `{ "status": "licensed", … }` — and takes no
 //!   `input`. `now` is the host's clock in seconds; without it expiry is not checked.
 //! - `extract_invoice_data` reads the values of an invoice, `LCrossIndustryInvoice.extractInvoiceData`, and returns
@@ -70,9 +77,9 @@
 //! { "max_memory_mb": 512 }
 //! ```
 //!
-//! The native library stops a render, a merge or a stamp that runs past `timeout`, in seconds, with an error that
-//! names it and `"timed_out": true`; 0 or none sets no limit (`deadline.rs`). The WASI binary keeps no deadline: its
-//! hosts stop a render themselves.
+//! The native library stops a render, a merge, a split or a stamp that runs past `timeout`, in seconds, with an error
+//! that names it and `"timed_out": true`; 0 or none sets no limit (`deadline.rs`). The WASI binary keeps no deadline:
+//! its hosts stop a render themselves.
 //! ```json
 //! { "timeout": 5 }
 //! ```
@@ -97,13 +104,28 @@ const PDF_OPEN: &[u8] = br#"{"pdf":""#;
 /// The JSON after the base64 of a PDF's answer.
 const PDF_CLOSE: &[u8] = br#""}"#;
 
-/// What a request is answered: JSON text, or the PDF of a render, a stamp or a merge, whose answer is `{"pdf":"<base64>"}`.
-/// The PDF's answer is written as it is encoded (`write_to`), so the render never holds its base64 whole.
+/// The JSON before the base64 of the first PDF of a split's answer.
+const PDFS_OPEN: &[u8] = br#"{"pdfs":[""#;
+
+/// The JSON between the base64 of two PDFs of a split's answer.
+const PDFS_BETWEEN: &[u8] = br#"",""#;
+
+/// The JSON after the base64 of the last PDF of a split's answer.
+const PDFS_CLOSE: &[u8] = br#""]}"#;
+
+/// The answer of a split that made no piece, which a split never does.
+const PDFS_NONE: &[u8] = br#"{"pdfs":[]}"#;
+
+/// What a request is answered: JSON text, the PDF of a render, a stamp or a merge, whose answer is
+/// `{"pdf":"<base64>"}`, or the PDFs of a split, whose answer is `{"pdfs":["<base64>",…]}`. A PDF's answer is written
+/// as it is encoded (`write_to`), so the render never holds its base64 whole.
 pub(crate) enum Answer {
     /// The answer's JSON: an error, a license report, a render tree, the XML of a kit.
     Json(String),
     /// The PDF of a `render_pdf`, a `render_tree_pdf`, a `stamp` or a `merge`.
     Pdf(Vec<u8>),
+    /// The PDFs of a `split`, one a piece.
+    Pdfs(Vec<Vec<u8>>),
 }
 
 impl Answer {
@@ -120,6 +142,12 @@ impl Answer {
             Answer::Pdf(pdf) => base64::encoded_len(pdf.len(), true)
                 .and_then(|base64| base64.checked_add(PDF_OPEN.len() + PDF_CLOSE.len()))
                 .unwrap_or(usize::MAX),
+            Answer::Pdfs(pdfs) if pdfs.is_empty() => PDFS_NONE.len(),
+            Answer::Pdfs(pdfs) => pdfs.iter()
+                .try_fold(PDFS_OPEN.len() + PDFS_CLOSE.len() + PDFS_BETWEEN.len() * (pdfs.len() - 1), |total, pdf| {
+                    base64::encoded_len(pdf.len(), true).and_then(|base64| total.checked_add(base64))
+                })
+                .unwrap_or(usize::MAX),
         }
     }
 
@@ -131,16 +159,30 @@ impl Answer {
             Answer::Json(text) => out.write_all(text.as_bytes()),
             Answer::Pdf(pdf) => {
                 out.write_all(PDF_OPEN)?;
-                {
-                    let mut base64 =
-                        base64::write::EncoderWriter::new(&mut *out, &base64::engine::general_purpose::STANDARD);
-                    base64.write_all(pdf)?;
-                    base64.finish()?;
-                }
+                write_base64(out, pdf)?;
                 out.write_all(PDF_CLOSE)
+            }
+            Answer::Pdfs(pdfs) if pdfs.is_empty() => out.write_all(PDFS_NONE),
+            Answer::Pdfs(pdfs) => {
+                out.write_all(PDFS_OPEN)?;
+                for (i, pdf) in pdfs.iter().enumerate() {
+                    if i > 0 {
+                        out.write_all(PDFS_BETWEEN)?;
+                    }
+                    write_base64(out, pdf)?;
+                }
+                out.write_all(PDFS_CLOSE)
             }
         }
     }
+}
+
+/// Writes `bytes` to `out` as base64, a block at a time.
+fn write_base64(out: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
+    let mut base64 = base64::write::EncoderWriter::new(&mut *out, &base64::engine::general_purpose::STANDARD);
+    base64.write_all(bytes)?;
+    base64.finish()?;
+    Ok(())
 }
 
 impl From<Result<Vec<u8>, String>> for Answer {
@@ -148,6 +190,16 @@ impl From<Result<Vec<u8>, String>> for Answer {
     fn from(pdf: Result<Vec<u8>, String>) -> Answer {
         match pdf {
             Ok(pdf) => Answer::Pdf(pdf),
+            Err(e) => Answer::error(&e),
+        }
+    }
+}
+
+impl From<Result<Vec<Vec<u8>>, String>> for Answer {
+    /// The answer of a split: its PDFs, or its error.
+    fn from(pdfs: Result<Vec<Vec<u8>>, String>) -> Answer {
+        match pdfs {
+            Ok(pdfs) => Answer::Pdfs(pdfs),
             Err(e) => Answer::error(&e),
         }
     }
@@ -218,6 +270,11 @@ fn dispatch(request: String) -> Answer {
     if method == "merge" {
         let licensed = license::check(key, now_unix).is_licensed();
         return merge_request(&mut req, licensed, before).into();
+    }
+
+    if method == "split" {
+        let licensed = license::check(key, now_unix).is_licensed();
+        return split_request(&mut req, licensed, before).into();
     }
 
     if method == "default_invoice_map" {
@@ -340,7 +397,7 @@ fn take_invoice(req: &mut serde_json::Value, method: &str) -> Result<Option<Invo
 /// none for the default. Returns the values read, or the error.
 fn extract_request(req: &mut serde_json::Value, before: i64) -> Result<serde_json::Value, String> {
     let cap = render_cap(req)?;
-    let _cap = memory::start_read_from(cap, before);
+    let _cap = memory::start_work_from(cap, before, memory::Work::Reading);
     let _deadline = deadline::start_extract(render_timeout(req)?);
     let xml = match req.get_mut("invoice_xml").map(serde_json::Value::take) {
         Some(serde_json::Value::String(b64)) => base64::engine::general_purpose::STANDARD
@@ -356,7 +413,7 @@ fn extract_request(req: &mut serde_json::Value, before: i64) -> Result<serde_jso
 /// Returns the file with the stamps added as an incremental update, or the error.
 fn stamp_request(req: &mut serde_json::Value, licensed: bool, before: i64) -> Result<Vec<u8>, String> {
     let cap = render_cap(req)?;
-    let _cap = memory::start_from(cap, before);
+    let _cap = memory::start_work_from(cap, before, memory::Work::Stamp);
     let _deadline = deadline::start_stamp(render_timeout(req)?);
     let pdf = match req.get_mut("pdf").map(serde_json::Value::take) {
         Some(serde_json::Value::String(b64)) => base64::engine::general_purpose::STANDARD
@@ -374,11 +431,33 @@ fn stamp_request(req: &mut serde_json::Value, licensed: bool, before: i64) -> Re
 /// the error.
 fn merge_request(req: &mut serde_json::Value, licensed: bool, before: i64) -> Result<Vec<u8>, String> {
     let cap = render_cap(req)?;
-    let _cap = memory::start_from(cap, before);
+    let _cap = memory::start_work_from(cap, before, memory::Work::Merge);
     let _deadline = deadline::start_merge(render_timeout(req)?);
     let options = merge::parse_options(&req["options"])?;
     let sources = merge::sources_from_request(&mut req["sources"])?;
     merge::merge(&sources, &options, licensed)
+}
+
+/// A `split` request: the file in `source`, with its `name` and its `pdf` as base64, its `pieces`, a list of page
+/// scopes, or `every`, the number of pages a piece, and the `options`; `licensed` when the request's key is, else each
+/// page of each piece gets the attribution line. Returns the pieces, or the error.
+fn split_request(req: &mut serde_json::Value, licensed: bool, before: i64) -> Result<Vec<Vec<u8>>, String> {
+    let cap = render_cap(req)?;
+    let _cap = memory::start_work_from(cap, before, memory::Work::Split);
+    let _deadline = deadline::start_split(render_timeout(req)?);
+    let options = merge::parse_split_options(&req["options"])?;
+    let pieces = req.get("pieces").filter(|v| !v.is_null());
+    let every = req.get("every").filter(|v| !v.is_null());
+    let cut = match (pieces, every) {
+        (Some(pieces), None) => merge::parse_pieces(pieces)?,
+        (None, Some(every)) => merge::Cut::Every(every.as_f64().ok_or_else(|| {
+            format!("every is the number of pages a piece holds, from 1 up, not {every}")
+        })?),
+        (Some(_), Some(_)) => return Err("give the split its pieces or every, not both".to_string()),
+        (None, None) => return Err("request missing 'pieces' or 'every': give the split its pieces".to_string()),
+    };
+    let source = merge::source_from_request(&mut req["source"])?;
+    merge::split(&source, &cut, &options, licensed)
 }
 
 /// The memory cap of the request's render: its `max_memory_mb`, or the default.
@@ -1148,6 +1227,110 @@ mod tests {
     }
 
     #[test]
+    fn a_stamp_a_merge_and_a_split_past_their_cap_name_themselves_in_its_error() {
+        let plain = render_request(&with_output(""), serde_json::json!({}));
+        let pdf = plain["pdf"].clone();
+        let stamps = serde_json::json!([{ "image": "tall", "page": "1", "x": "10pt", "y": "10pt", "width": "50pt", "height": "50pt" }]);
+        // 2 MB in a field the call doesn't read, which the request holds from before the cap starts.
+        let padding = "x".repeat(2 * 1_048_576);
+        // A merge's and a split's errors name the file first, as all their errors do.
+        for (work, file, mut req) in [
+            ("stamp", "", serde_json::json!({ "method": "stamp", "pdf": pdf, "images": { "tall": TALL_PNG }, "stamps": stamps })),
+            ("merge", "a.pdf: ", serde_json::json!({ "method": "merge", "sources": [{ "name": "a.pdf", "pdf": pdf }] })),
+            ("split", "a.pdf: ", serde_json::json!({ "method": "split", "source": { "name": "a.pdf", "pdf": pdf }, "pieces": ["1"] })),
+        ] {
+            req["max_memory_mb"] = 1.into();
+            req["padding"] = padding.as_str().into();
+            let answer = json(dispatch(req.to_string()));
+            let error = answer["error"].as_str().unwrap_or_else(|| panic!("{work}: {answer}"));
+            let start = format!("{file}the {work} needs more memory than its cap of 1 MB: raise the cap in the engine's options, or ");
+            assert!(error.starts_with(&start), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_split_request_answers_a_pdf_for_each_piece() {
+        let b64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+        let decode = |text: &serde_json::Value| base64::engine::general_purpose::STANDARD.decode(text.as_str().expect("base64")).unwrap();
+        let plain = render_request(&pages_of_text(8), serde_json::json!({}));
+        let pdf = decode(&plain["pdf"]);
+        let pages = lopdf::Document::load_mem(&pdf).expect("a PDF").get_pages().len();
+        assert!(pages >= 3, "the file has pages to split: {pages}");
+        let split = |fields: serde_json::Value| {
+            let mut req = serde_json::json!({ "method": "split", "source": { "name": "a.pdf", "pdf": b64(&pdf) } });
+            for (key, value) in fields.as_object().unwrap() {
+                req[key] = value.clone();
+            }
+            json(dispatch(req.to_string()))
+        };
+        let counts = |answer: &serde_json::Value| -> Vec<usize> {
+            answer["pdfs"].as_array().unwrap_or_else(|| panic!("{answer}")).iter()
+                .map(|piece| lopdf::Document::load_mem(&decode(piece)).expect("a PDF").get_pages().len())
+                .collect()
+        };
+        assert_eq!(counts(&split(serde_json::json!({ "pieces": ["1", "2-3", 2] }))), [1, 2, 1]);
+        let every = counts(&split(serde_json::json!({ "every": 2, "options": { "allow-signed": true } })));
+        assert_eq!(every.len(), pages.div_ceil(2));
+        assert_eq!(every.iter().sum::<usize>(), pages);
+
+        let error = |fields: serde_json::Value| split(fields)["error"].as_str().unwrap_or("no error").to_string();
+        assert_eq!(error(serde_json::json!({ "pieces": ["1"], "every": 1 })), "give the split its pieces or every, not both");
+        assert_eq!(error(serde_json::json!({})), "request missing 'pieces' or 'every': give the split its pieces");
+        // A count that is not whole and 1 or more is the split's error, which names the file; one that is no number
+        // is the request's.
+        assert_eq!(error(serde_json::json!({ "every": 0 })), "a.pdf: a piece holds a whole number of pages, 1 or more, not 0");
+        assert_eq!(error(serde_json::json!({ "every": -1 })), "a.pdf: a piece holds a whole number of pages, 1 or more, not -1");
+        assert_eq!(error(serde_json::json!({ "every": 1.5 })), "a.pdf: a piece holds a whole number of pages, 1 or more, not 1.5");
+        assert_eq!(error(serde_json::json!({ "every": "2" })), "every is the number of pages a piece holds, from 1 up, not \"2\"");
+        assert_eq!(error(serde_json::json!({ "every": 1, "options": { "double-sided": true } })), "the split has no option 'double-sided'");
+        assert_eq!(
+            error(serde_json::json!({ "pieces": ["1", "40-41"] })),
+            format!("a.pdf: piece 2 (40-41): the PDF has no page 40: it has {pages} pages"),
+        );
+        let named = serde_json::json!({ "method": "split", "every": 1, "source": { "name": "notes.txt", "pdf": b64(b"hello") } });
+        assert_eq!(json(dispatch(named.to_string()))["error"], "notes.txt: the file is not a PDF: it doesn't start with %PDF-");
+        let without = serde_json::json!({ "method": "split", "every": 1 });
+        assert_eq!(json(dispatch(without.to_string()))["error"], "request missing 'source': give it the file's name and its bytes");
+        let nameless = serde_json::json!({ "method": "split", "every": 1, "source": { "pdf": b64(&pdf) } });
+        assert_eq!(json(dispatch(nameless.to_string()))["error"], "the file has no name: give it the file's name, which every error about it names");
+        let empty = serde_json::json!({ "method": "split", "every": 1, "source": { "name": "a.pdf" } });
+        assert_eq!(json(dispatch(empty.to_string()))["error"], "the file (a.pdf) has no 'pdf': give it the file's bytes");
+    }
+
+    #[test]
+    fn the_answer_of_a_split_is_the_json_serde_writes_and_json_len_is_its_length() {
+        let pieces = [vec![], vec![vec![1u8, 2, 3]], vec![vec![0x25; 1000], vec![], vec![0xff; 4097]]];
+        for pdfs in pieces {
+            let expected = serde_json::json!({
+                "pdfs": pdfs.iter().map(|pdf| base64::engine::general_purpose::STANDARD.encode(pdf)).collect::<Vec<_>>(),
+            }).to_string().into_bytes();
+            let answer = Answer::Pdfs(pdfs);
+            assert_eq!(String::from_utf8(stdout_of(&answer)).unwrap(), String::from_utf8(expected.clone()).unwrap());
+            assert_eq!(answer.json_len(), expected.len());
+        }
+    }
+
+    #[test]
+    fn a_split_past_its_timeout_answers_the_timeout_error_and_the_next_split_is_whole() {
+        let b64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+        let plain = render_request(&pages_of_text(8), serde_json::json!({}));
+        let pdf = base64::engine::general_purpose::STANDARD.decode(plain["pdf"].as_str().expect(&plain.to_string())).unwrap();
+        let split = |timeout: serde_json::Value| {
+            let req = serde_json::json!({ "method": "split", "timeout": timeout, "every": 1, "source": { "name": "a.pdf", "pdf": b64(&pdf) } });
+            json(super::answer(req.to_string()))
+        };
+        let answer = split(serde_json::json!(0.000001));
+        let error = answer["error"].as_str().unwrap_or_else(|| panic!("{answer}"));
+        assert!(error.starts_with("the split ran past its timeout of 0.000001 seconds: "), "{error}");
+        assert!(error.ends_with("split fewer pages at a time"), "{error}");
+        assert_eq!(answer["timed_out"], true);
+        for timeout in [serde_json::json!(null), serde_json::json!(0), serde_json::json!(600)] {
+            let answer = split(timeout.clone());
+            assert!(answer["pdfs"].is_array(), "{timeout}: {answer}");
+        }
+    }
+
+    #[test]
     fn a_stamp_past_its_timeout_answers_the_timeout_error_and_the_next_stamp_is_whole() {
         let b64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
         let plain = render_request(&pages_of_text(8), serde_json::json!({}));
@@ -1272,6 +1455,7 @@ mod tests {
         match answer {
             Answer::Pdf(pdf) => pdf,
             Answer::Json(json) => panic!("{name}: {json}"),
+            Answer::Pdfs(pdfs) => panic!("{name}: {} PDFs, where one was asked for", pdfs.len()),
         }
     }
 

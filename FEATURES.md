@@ -22,6 +22,7 @@ engine of v0.39.0.
 [Graphics](#graphics) · [Attachments](#attachments) ·
 [Stamping existing PDFs](#stamping-existing-pdfs) ·
 [Merging PDFs for print](#merging-pdfs-for-print) ·
+[Splitting PDFs for print](#splitting-pdfs-for-print) ·
 [Data binding](#data-binding) ·
 [Constants in the SDKs](#constants-in-the-sdks) ·
 [JavaScript in a browser](#javascript-in-a-browser) ·
@@ -538,6 +539,20 @@ A chart is drawn from numbers, written like a table: `<series>` are its columns,
 - Refused, each with an error that names the file: a PDF that needs a password to open, a file that can't be read, a file whose owner password restricts printing or copying (unless `allowRestricted`), a signed file (unless `allowSigned`, which drops its signature), a form field that has a value and no stored appearance, and a form field that has a value in a form that asks a viewer to redraw its fields (`NeedAppearances`), since what the file stored may be out of date. A merge of no files, or of more than 1,000, is refused too, and so is a page whose content streams, when a page has several, are more than 256 MiB once decoded together, and an object nested more than 128 levels deep.
 - Read in files from Microsoft Word 2013, Adobe Acrobat Distiller 23, Adobe LiveCycle Designer ES 9.0 and Designer 6.5, Antenna House PDF Output Library 6.6, iText 7, Skia/PDF, macOS Quartz and Lpdf, in PDF 1.3, 1.4, 1.6 and 1.7.
 - Without a license key each merged page gets the attribution line, with no link; the blank sides stay empty.
+- Since 0.40.0 a file is given as a `PdfSource`, its name and its bytes, the type `split` takes too. It was `MergeSource` before.
+
+## Splitting PDFs for print
+
+| Supported | Since | Docs |
+|---|---|---|
+| `split`: one existing PDF cut into pieces, a PDF for each page scope given, each made for printing as a merge makes it | 0.40.0 | [Splitting PDFs for print](https://lpdf.io/docs/split/) |
+| `splitEvery`: one existing PDF cut into pieces of so many pages each, the last one shorter when they don't divide; `splitEvery(source, 1)` is a file for each page | 0.40.0 | [Splitting PDFs for print, every so many pages](https://lpdf.io/docs/split/#every-so-many-pages) |
+
+- A piece is named by a page scope as a stamp's `page` is: a page, a range such as `2-4` or `2-last`, a list such as `1,3-5`, `first`, `last`, `odd`, `even` or `each`. It holds the pages its scope names, each once, in the file's order. Pieces may share pages and leave pages out. The pieces come back as a list of PDFs, in the order of the scopes.
+- The file is read and checked once. Each page of a piece is drawn as a merge draws it, at its size as a viewer shows it, with the annotations that print flattened and the layers it draws carried over; what a merge leaves behind, a piece leaves behind too. A piece holds only what its own pages draw, so one page of a long file comes out small. Its version is the file's.
+- Refused, each with an error that names the file, and the piece where it is about one: what a merge refuses in a file (a PDF that needs a password to open, a file that can't be read, an owner password that restricts printing or copying unless `allowRestricted`, a signed file unless `allowSigned`, and the form fields that would print wrong), a page the PDF doesn't have (`contract.pdf: piece 2 (4-9): the PDF has no page 9: it has 5 pages`), a scope that names no page of the file, a scope that is not one, a split with no pieces, `splitEvery` with a count of pages a piece that isn't a whole number of 1 or more, and a split that would make more than 10,000 pieces.
+- Its options are `allowSigned` and `allowRestricted`, as a merge's.
+- Without a license key each page of each piece gets the attribution line, with no link.
 
 ## Data binding
 
@@ -587,12 +602,13 @@ A document built in code can name the words an attribute takes as constants. Doc
 |---|---|---|
 | Rendering in a web page, with `initLpdf` from `@lpdfio/lpdf/browser`, the browser entry of the JavaScript SDK | 0.24.0 | [Installation, JavaScript in a browser](https://lpdf.io/docs/install/#javascript-in-a-browser) |
 
-- What `initLpdf` returns has `render`, `stamp`, `merge` and
-  `checkLicenseKey`, and the `load` methods: `loadFont`, `loadImage`,
-  `loadFile`, `loadProfile` and `loadMarkdownStyles`. `initLpdf` takes the
-  engine's options, `timeout` and `maxMemoryMb`, as its third argument.
-- Renders, stamps and merges run on a Web Worker, one at a time, since
-  0.33.0, so the page stays responsive. The worker starts from a `blob:`
+- What `initLpdf` returns has `render`, `stamp`, `merge`, `split`,
+  `splitEvery` and `checkLicenseKey`, and the `load` methods: `loadFont`,
+  `loadImage`, `loadFile`, `loadProfile` and `loadMarkdownStyles`.
+  `initLpdf` takes the engine's options, `timeout` and `maxMemoryMb`, as its
+  third argument.
+- Renders, stamps, merges and splits run on a Web Worker, one at a time,
+  since 0.33.0, so the page stays responsive. The worker starts from a `blob:`
   URL: a page with a Content-Security-Policy allows `blob:` in `worker-src`,
   and `'wasm-unsafe-eval'` in its `script-src`, or its `default-src` where
   it sets no `script-src`, for the engine `initLpdf` compiles.
@@ -611,8 +627,8 @@ from 1 to 10, and how much a barcode holds are given in their areas.
 
 | Limit | Default | Set with | Since | Docs |
 |---|---|---|---|---|
-| Time: a render that runs longer stops with `The render timed out after 5 seconds.` | 5 seconds | `timeout` on the engine's options, in seconds, `0` for none | 0.33.0 | [Installation, time limit](https://lpdf.io/docs/install/#time-limit) |
-| Memory: a render that allocates more stops with `the render needs more memory than its cap of 1024 MB` | 1024 MB | `maxMemoryMb` on the engine's options, from 1 to 4096 | 0.33.0 | [Installation, memory limit](https://lpdf.io/docs/install/#memory-limit) |
+| Time: a render that runs longer stops with `The render timed out after 5 seconds.`; a stamp, a merge and a split have the same limit, and since 0.40.0 their error names them: `The split timed out after 5 seconds.` | 5 seconds | `timeout` on the engine's options, in seconds, `0` for none | 0.33.0 | [Installation, time limit](https://lpdf.io/docs/install/#time-limit) |
+| Memory: a render that allocates more stops with `the render needs more memory than its cap of 1024 MB`; a stamp, a merge and a split have the same cap, and since 0.40.0 their error names them: `contract.pdf: the split needs more memory than its cap of 1024 MB` | 1024 MB | `maxMemoryMb` on the engine's options, from 1 to 4096 | 0.33.0 | [Installation, memory limit](https://lpdf.io/docs/install/#memory-limit) |
 | Nesting: 100 levels, `<lpdf>` included, so lists nest 47 deep | 100 | Fixed | 0.33.0 | [XML schema, document structure](https://lpdf.io/docs/xml/schema/#document-structure) |
 | The JSON of a document built in code: `the document tree's JSON nests its objects and arrays more than 256 levels deep` | 256 | Fixed | 0.33.0 | [XML schema, document structure](https://lpdf.io/docs/xml/schema/#document-structure) |
 | The JSON of the data: its objects and arrays nest 126 levels at most, and 127 in JavaScript. C# stopped at 63 before 0.39.0 | 126 | Fixed | 0.24.0 | [Data binding](https://lpdf.io/docs/data/binding/) |
@@ -631,8 +647,9 @@ from 1 to 10, and how much a barcode holds are given in their areas.
 | The series of a chart, after the data is bound | 100 | Fixed | 0.39.0 | [Chart, limits](https://lpdf.io/docs/doc/layout/chart/#limits) |
 | The values of a chart, the total of a stack, `min` and `max`, either side of zero: `a chart holds values of 1,000,000,000,000,000 at most, either side of zero` | 1,000,000,000,000,000 | Fixed | 0.39.0 | [Chart, limits](https://lpdf.io/docs/doc/layout/chart/#limits) |
 | The files of a merge | 1,000 | Fixed | 0.36.0 | [Merging PDFs for print, files that are refused](https://lpdf.io/docs/merge/#files-that-are-refused) |
-| The content streams of a page to merge, when it has several, decoded together | 256 MiB | Fixed | 0.36.0 | [Merging PDFs for print](#merging-pdfs-for-print) |
-| The nesting of an object in a file to merge | 128 levels | Fixed | 0.36.0 | [Merging PDFs for print](#merging-pdfs-for-print) |
+| The pieces of a split: `split makes 10000 pieces at most, and 12000 were given` | 10,000 | Fixed | 0.40.0 | [Splitting PDFs for print, what is refused](https://lpdf.io/docs/split/#what-is-refused) |
+| The content streams of a page to merge or split, when it has several, decoded together | 256 MiB | Fixed | 0.36.0 | [Merging PDFs for print](#merging-pdfs-for-print) |
+| The nesting of an object in a file to merge or split | 128 levels | Fixed | 0.36.0 | [Merging PDFs for print](#merging-pdfs-for-print) |
 
 - There is no limit on the size of the XML, or of a document built in code.
 - The engine makes no network calls.
