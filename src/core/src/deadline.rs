@@ -21,6 +21,9 @@ use std::cell::Cell;
 #[cfg(not(target_family = "wasm"))]
 use std::time::{Duration, Instant};
 
+#[cfg(not(target_family = "wasm"))]
+use crate::memory::Work;
+
 /// How many calls of `check` pass between two reads of the clock. A read takes tens of nanoseconds and a node of the
 /// layout about a microsecond, so the clock costs a render nothing to speak of, and a render runs at most a fraction
 /// of a millisecond past its deadline before a check sees it.
@@ -39,18 +42,6 @@ thread_local! {
     static CHECKS: Cell<u32> = const { Cell::new(0) };
 }
 
-/// What a deadline is for, so that the error of a timeout names it.
-#[cfg(not(target_family = "wasm"))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Work {
-    Render,
-    Merge,
-    Split,
-    Stamp,
-    /// The reading of an invoice's values, `extractInvoiceData`.
-    Extract,
-}
-
 /// What a render past its deadline unwinds with, to the library's entry point: the timeout it had.
 #[cfg(not(target_family = "wasm"))]
 pub(crate) struct TimedOut {
@@ -66,18 +57,12 @@ impl TimedOut {
     /// names the timeout.
     pub(crate) fn error(&self) -> String {
         let unit = if self.seconds == 1.0 { "second" } else { "seconds" };
-        let (what, parts) = match self.work {
-            Work::Render => ("render", "render the document in smaller parts"),
-            Work::Merge => ("merge", "merge the files in smaller groups"),
-            Work::Split => ("split", "split fewer pages at a time"),
-            Work::Stamp => ("stamp", "stamp the pages in smaller groups"),
-            Work::Extract => {
-                return format!(
-                    "the reading of the invoice ran past its timeout of {} {unit}: a longer timeout in the engine's \
-                    options reads it, where the call takes them",
-                    self.seconds
-                );
-            }
+        let Some((what, parts)) = self.work.name_and_parts() else {
+            return format!(
+                "the reading of the invoice ran past its timeout of {} {unit}: a longer timeout in the engine's \
+                options reads it, where the call takes them",
+                self.seconds
+            );
         };
         format!(
             "the {what} ran past its timeout of {} {unit}: raise the timeout in the engine's options, or {parts}",
@@ -133,7 +118,7 @@ pub(crate) fn start_stamp(seconds: f64) -> Deadline {
 /// Start the deadline of the reading of an invoice that may run `seconds` from now, whose error names it.
 #[cfg(not(target_family = "wasm"))]
 pub(crate) fn start_extract(seconds: f64) -> Deadline {
-    begin(seconds, Work::Extract)
+    begin(seconds, Work::Reading)
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -259,13 +244,13 @@ mod tests {
         assert_eq!(unwound(start_merge), Some(Work::Merge));
         assert_eq!(unwound(start_split), Some(Work::Split));
         assert_eq!(unwound(start_stamp), Some(Work::Stamp));
-        assert_eq!(unwound(start_extract), Some(Work::Extract));
+        assert_eq!(unwound(start_extract), Some(Work::Reading));
         assert_eq!(unwound(start), Some(Work::Render));
     }
 
     #[test]
     fn the_reading_of_an_invoice_past_its_timeout_names_the_reading() {
-        let error = TimedOut { seconds: 5.0, work: Work::Extract }.error();
+        let error = TimedOut { seconds: 5.0, work: Work::Reading }.error();
         assert!(error.starts_with("the reading of the invoice ran past its timeout of 5 seconds: a longer timeout"), "{error}");
     }
 
