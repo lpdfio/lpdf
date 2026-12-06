@@ -64,9 +64,9 @@ Each time:
    every page again: the first and those you think it didn't touch too. If
    your file tool reads PDFs, read the whole file, giving no page range: a
    range can need poppler. Past the pages it reads at once, split the PDF
-   (below) and read each page's file whole. Otherwise make pictures of the
-   pages, whatever makes them, in `lpdf-pages/` in the project, made anew
-   for each render so no picture is of an earlier one:
+   (below) and read each page's file whole. If it reads none, make
+   pictures of the pages, whatever makes them, in `lpdf-pages/` in the
+   project, made anew for each render so no picture is of an earlier one:
    `rm -rf lpdf-pages && mkdir lpdf-pages`, then with poppler
    `pdftoppm -png -r 80 invoice.pdf lpdf-pages/page`; on macOS,
    `sips -s format png invoice.pdf --out lpdf-pages/page.png` or
@@ -79,10 +79,11 @@ Each time:
    node -e "const {PdfEngine}=require('@lpdfio/lpdf'),fs=require('fs');fs.rmSync('lpdf-pages',{recursive:true,force:true});fs.mkdirSync('lpdf-pages');new PdfEngine().splitEvery({name:'r.pdf',pdf:fs.readFileSync('report.pdf')},1).then(p=>p.forEach((b,i)=>fs.writeFileSync('lpdf-pages/page-'+(i+1)+'.pdf',b)))"
    ```
 
-   If the shell refuses it, put the code in `lpdf-pages.cjs` in the
-   project, run `node lpdf-pages.cjs` and delete the file; never install a
-   second copy of the package. Only when none of these works, say so and
-   ask the developer to look.
+   If the shell refuses it, put the code in `lpdf-pages.cjs` and run it with
+   `node`, then delete it; never install a second copy of the package. In
+   another language, the app's SDK splits too (`splitEvery`, in
+   [references/existing-pdfs.md](references/existing-pdfs.md)). Only when
+   none of these works, say so and ask the developer to look.
 4. After the last change, render once more and look at every page: the
    PDF beside the XML is then the one you checked. Tell the developer what
    changed, and each difference from the request or the original that you
@@ -462,8 +463,7 @@ The rest of what the engine refuses, beside *Before you write*:
   only. `format`, `start`, `prefix` and `suffix` need `type="number"`,
   `bullet` needs a bullet list, and `start` is a whole number.
 - `<code>` holds text and `<span>` only, and `tab-size` is a whole number
-  from 1 to 16. `<code-span>` goes in a `<text>` or a `<text-at>`, not in a
-  `<code>`.
+  from 1 to 16.
 - `<fn>` works only in a `<text>` of the layout: in a table, a region or a
   `<text-at>` it is an error. `footnote-counter` is `page`, `section` or
   `document`.
