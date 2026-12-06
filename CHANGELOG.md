@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.40.0 — 2026-12-06
+### Splitting PDFs
+- `split` cuts an existing PDF into pieces, a PDF for each page scope given: `engine.split({ name: 'letters.pdf', pdf }, ['1', '2-4', '5-last'])`. A scope is written as a stamp's `page` is: a page, a range, a list such as `1,3-5`, `first`, `last`, `odd`, `even` or `each`. A piece holds the pages its scope names, each once, in the file's order, and pieces may share pages or leave pages out
+- `splitEvery` makes a piece of each so many pages, the last one shorter when they don't divide: `splitEvery(source, 1)` is a file for each page. It is `split_every` in Python, and `Split` and `SplitEvery` in .NET
+- Each piece is made as a merge makes its pages and carries only what its pages use, so one page of a long file comes out small
+- A split refuses what a merge refuses: a file that needs a password to open, one whose owner restricts printing or copying unless `allowRestricted`, and a signed one unless `allowSigned`, both in `SplitOptions` (`allow_restricted` and `allow_signed` in Python, `AllowRestricted` and `AllowSigned` in .NET)
+- Every error names the file, and the piece and its scope when it is about one: `contract.pdf: piece 2 (4-9): the PDF has no page 9: it has 5 pages`. A split makes 10,000 pieces at most, and past that is an error that names the limit
+- A split runs under the engine's timeout and memory cap, as a render, a stamp and a merge do
+
+### SDKs
+- **Breaking:** `PdfSource` replaces `MergeSource` in every SDK, so `merge` and `split` take their files in one type. Its fields are the same
+- **Breaking:** in Python and PHP, an `EngineException` holds the engine's message alone, as in the other SDKs. Every message had `lpdf render error: ` before it
+- **Breaking:** PHP: `EngineException::CRASHED` is gone, since the crash message now names the work. `EngineException::crashed()` builds it
+- A stamp, a merge or a split past the timeout names its work, `The split timed out after 5 seconds.`, where all three said `The render timed out`. One that crashes the engine names its work too, and asks for the PDFs in the report
+- A stamp, a merge or a split past the memory cap names its work and says what to do: `the split needs more memory than its cap of 1024 MB: raise the cap in the engine's options, or split fewer pages at a time`. All three said the render needed more memory
+
+### License
+- Lpdf is now under the [Lpdf License of 2026-12-05](https://lpdf.io/license/2026-12-05/). A license covers an organization and every product it builds, in place of each production system
+
 ## v0.39.0 — 2026-12-03
 ### Charts
 - A `<chart>` element draws a chart from numbers, written like a table: each `<series>` is a column, each `<category>` a row and each `<value>` a cell. A chart of one series needs no `<series>`. It takes room in the flow as an image does, never splits across pages, and in a tagged document is a figure with its `alt`
