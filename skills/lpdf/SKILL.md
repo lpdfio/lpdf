@@ -63,17 +63,17 @@ Each time:
    comes after it, so look at every page again: the first and those you
    think it didn't touch too. If your file tool reads PDFs, read the whole
    file (a page range can need poppler). Otherwise make pictures of the
-   pages: `pdftoppm -png -r 80 invoice.pdf page` with poppler; on macOS,
-   `sips -s format png invoice.pdf --out page.png` or
-   `qlmanage -t -s 1000 -o . invoice.pdf`, both of the first page only.
-   Where `@lpdfio/lpdf` is installed, this splits a PDF into a file a page,
-   `pages/page-1.pdf` and on, for those two. Run it in the project's
-   folder, where `node_modules` has the package. It empties `pages/`
-   first, so no picture there is of an earlier render: put the pictures
-   there too, and delete the folder when you're done.
+   pages in `lpdf-pages/`, a folder emptied for each render, so no picture
+   is of an earlier one; delete it when you're done. With poppler,
+   `pdftoppm -png -r 80 invoice.pdf lpdf-pages/page`; on macOS,
+   `sips -s format png invoice.pdf --out lpdf-pages/page.png` or
+   `qlmanage -t -s 1000 -o lpdf-pages invoice.pdf`, both of the first page
+   only. Where `@lpdfio/lpdf` is installed, this empties the folder and
+   splits a PDF into it, a file a page, for those two. Run it in the
+   project's folder, where `node_modules` has the package:
 
    ```sh
-   node -e "const {PdfEngine}=require('@lpdfio/lpdf'),fs=require('fs');fs.rmSync('pages',{recursive:true,force:true});fs.mkdirSync('pages');new PdfEngine().splitEvery({name:'r.pdf',pdf:fs.readFileSync('report.pdf')},1).then(p=>p.forEach((b,i)=>fs.writeFileSync('pages/page-'+(i+1)+'.pdf',b)))"
+   node -e "const {PdfEngine}=require('@lpdfio/lpdf'),fs=require('fs');fs.rmSync('lpdf-pages',{recursive:true,force:true});fs.mkdirSync('lpdf-pages');new PdfEngine().splitEvery({name:'r.pdf',pdf:fs.readFileSync('report.pdf')},1).then(p=>p.forEach((b,i)=>fs.writeFileSync('lpdf-pages/page-'+(i+1)+'.pdf',b)))"
    ```
 
    Only when none of these works, say so and ask the developer to look.
@@ -267,19 +267,19 @@ A whole invoice template:
 - **Names and figures** come from the request or the project: never from
   this skill's examples, nor a template's placeholders, its maker's name,
   logo or "made with" line, unless asked.
-- **Bands that reach the page edges**, such as a coloured header and a
-  notes and total strip: put `margin="0"` on the `<layout>`, give each
-  band its `background` and a `padding` as wide as the margin was, and the
-  rest a `padding` of its own. A band then grows with what is in it, and
-  the strip follows the table, whole with `paginate="no"`. A rect on a
-  `<layer>` keeps the size it is given, so the flow's text runs past its
-  edge or leaves a gap. Don't pin the strip to the foot with a box of the
-  page's height (`height="full"`): a box with a `height` doesn't break,
-  and what doesn't fit in it is cut off without an error. With no margin,
-  a second page starts at the very edge: where the document can run on,
-  keep the top and bottom margins (`margin="36pt 0"`), draw the band on a
-  layer of the first page, and give the header's box in the flow the
-  band's height less the margin.
+- **Bands that reach the page edges**, such as a coloured header and a notes
+  and total strip: put `margin="0"` on the `<layout>`, give each band its
+  `background` and a `padding` as wide as the margin was, and the rest a
+  `padding` of its own. A band then grows with what is in it, and the strip
+  follows the table, whole with `paginate="no"`. A rect on a `<layer>` keeps
+  the size it is given, so the flow's text runs past its edge or leaves a
+  gap. Don't pin the strip to the foot with a box of the page's height
+  (`height="full"`): a box with a `height` doesn't break, and what doesn't
+  fit runs over what follows until the page's foot cuts it off, without an
+  error. With no margin, a second page starts at the very edge: where the
+  document can run on, keep the top and bottom margins (`margin="36pt 0"`),
+  draw the band on a layer of the first page, and give the header's box in
+  the flow the band's height less the margin.
 
   ```xml
   <layout margin="0">
@@ -488,8 +488,8 @@ The rest of what the engine refuses, beside *Before you write*:
   `fr` cannot share a table, and an entry that is none of these is an error.
 - `stroke-dash`, on a layer's shape or a `<shape>`, is the dashes and gaps
   in turn, by spaces or commas, each a length or a number in points (`"4
-  2"`, `"8 4 2 4"`): a part that isn't one, a negative part or all zeros is
-  an error that names the part.
+  2"`, `"8 4 2 4"`): a part that isn't one, a negative part and all zeros
+  are errors.
 - `<bookmark>` goes among layout elements, with an element after it in the
   same container, or as a section's first child (one there at most). A layer
   cannot hold one.
