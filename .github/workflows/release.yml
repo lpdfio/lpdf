@@ -13,8 +13,9 @@ run-name: "${{ contains(github.ref_name, '-') && format('RC {0}: build and test,
 #   vX.Y.0        The real release. Refuses to run unless a vX.Y.0-rc.N tag
 #                 points at the same commit (see "Require a release candidate"),
 #                 then the approval gate, the GitHub Release, and `core-release`
-#                 to the six repos, which publish to their registries, and to
-#                 pages, which refreshes the engine copy of its docs.
+#                 to the six repos, which publish to their registries, to
+#                 pages, which refreshes the engine copy of its docs, and to
+#                 lpdf-skills, which takes the agent skill of the release.
 #
 # Both end with `notes-pdf`: the notes, which are Markdown, rendered to a PDF by the command line. The final release
 # gets the PDF of its own notes as an asset. A release candidate has one line of notes, so its PDF lists the commits
@@ -343,20 +344,24 @@ jobs:
       # listens for the same event, so it belongs on the same list — see job "rc" above for the
       # same reasoning on the RC side, which holds for pages too: its engine-refresh.yml updates
       # the PR with the release's engine.
+      #
+      # lpdf-skills is the public home of the agent skill, skills/lpdf/, whose main is always the
+      # latest release: its workflow copies the skill and the LICENSE from this tag. It gets
+      # `core-release` only, never `core-rc`, since an RC's skill may describe what no release has.
       - name: Mint GitHub App token
         id: app-token
         uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ vars.LPDF_RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.LPDF_RELEASE_APP_PRIVATE_KEY }}
-          repositories: lpdf-js,lpdf-dotnet,lpdf-python,lpdf-php,lpdf-java,lpdf-vscode,lpdf-api,pages
+          repositories: lpdf-js,lpdf-dotnet,lpdf-python,lpdf-php,lpdf-java,lpdf-vscode,lpdf-api,pages,lpdf-skills
 
       - name: Dispatch to adapter repos
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           VERSION: ${{ github.ref_name }}
         run: |
-          for repo in lpdf-js lpdf-dotnet lpdf-python lpdf-php lpdf-java lpdf-vscode lpdf-api pages; do
+          for repo in lpdf-js lpdf-dotnet lpdf-python lpdf-php lpdf-java lpdf-vscode lpdf-api pages lpdf-skills; do
             gh api "repos/lpdfio/$repo/dispatches" \
               --method POST \
               -f event_type=core-release \
