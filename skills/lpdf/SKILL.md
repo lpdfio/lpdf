@@ -63,14 +63,14 @@ Each time:
    comes after it, so look at every page again: the first and those you
    think it didn't touch too. If your file tool reads PDFs, read the whole
    file (a page range can need poppler). Otherwise make pictures of the
-   pages in `lpdf-pages/`, a folder emptied for each render, so no picture
-   is of an earlier one; delete it when you're done. With poppler,
+   pages in a folder made anew for each render, so no picture is of an
+   earlier one: `rm -rf lpdf-pages && mkdir lpdf-pages`, then with poppler
    `pdftoppm -png -r 80 invoice.pdf lpdf-pages/page`; on macOS,
    `sips -s format png invoice.pdf --out lpdf-pages/page.png` or
    `qlmanage -t -s 1000 -o lpdf-pages invoice.pdf`, both of the first page
-   only. Where `@lpdfio/lpdf` is installed, this empties the folder and
-   splits a PDF into it, a file a page, for those two. Run it in the
-   project's folder, where `node_modules` has the package:
+   only. Delete the folder when you're done. Where `@lpdfio/lpdf` is
+   installed, this splits a PDF into it, a file a page, for those two, in
+   the project's folder, where `node_modules` has the package:
 
    ```sh
    node -e "const {PdfEngine}=require('@lpdfio/lpdf'),fs=require('fs');fs.rmSync('lpdf-pages',{recursive:true,force:true});fs.mkdirSync('lpdf-pages');new PdfEngine().splitEvery({name:'r.pdf',pdf:fs.readFileSync('report.pdf')},1).then(p=>p.forEach((b,i)=>fs.writeFileSync('lpdf-pages/page-'+(i+1)+'.pdf',b)))"
