@@ -60,26 +60,27 @@ Each time:
    over or is cut, a word or a number broken inside it (`Consulta` over
    `tion`: its column is too narrow), labels shortened to `…`, page
    breaks, alignment, spacing, fonts, anything missing. A fix moves what
-   comes after it, so look at every page again, not only the one you
-   fixed. If your file
-   tool reads PDFs, read the whole file
-   (a page range can need poppler). Otherwise make pictures of the pages:
-   `pdftoppm -png -r 80 invoice.pdf page` with poppler; on macOS,
+   comes after it, so look at every page again: the first and those you
+   think it didn't touch too. If your file tool reads PDFs, read the whole
+   file (a page range can need poppler). Otherwise make pictures of the
+   pages: `pdftoppm -png -r 80 invoice.pdf page` with poppler; on macOS,
    `sips -s format png invoice.pdf --out page.png` or
    `qlmanage -t -s 1000 -o . invoice.pdf`, both of the first page only.
    Where `@lpdfio/lpdf` is installed, this splits a PDF into a file a page,
-   `page-1.pdf` and on, for those two. Run it in the project's folder, where
-   `node_modules` has the package:
+   `pages/page-1.pdf` and on, for those two. Run it in the project's
+   folder, where `node_modules` has the package. It empties `pages/`
+   first, so no picture there is of an earlier render: put the pictures
+   there too, and delete the folder when you're done.
 
    ```sh
-   node -e "const {PdfEngine}=require('@lpdfio/lpdf'),fs=require('fs');new PdfEngine().splitEvery({name:'r.pdf',pdf:fs.readFileSync('report.pdf')},1).then(p=>p.forEach((b,i)=>fs.writeFileSync('page-'+(i+1)+'.pdf',b)))"
+   node -e "const {PdfEngine}=require('@lpdfio/lpdf'),fs=require('fs');fs.rmSync('pages',{recursive:true,force:true});fs.mkdirSync('pages');new PdfEngine().splitEvery({name:'r.pdf',pdf:fs.readFileSync('report.pdf')},1).then(p=>p.forEach((b,i)=>fs.writeFileSync('pages/page-'+(i+1)+'.pdf',b)))"
    ```
 
    Only when none of these works, say so and ask the developer to look.
-4. After the last change, render once more and look at it: the PDF beside
-   the XML is then the one you checked. Tell the developer what changed.
-   They can open the PDF, or watch the XML in the VS Code extension's live
-   preview.
+4. After the last change, render once more and look at every page: the
+   PDF beside the XML is then the one you checked. Tell the developer what
+   changed. They can open the PDF, or watch the XML in the VS Code
+   extension's live preview.
 5. Wire it into the app (*In the app*).
 
 ## The document in a page
@@ -156,9 +157,10 @@ app ship it.
 
 **Before you write**, the guesses the engine refuses most:
 
-- `<document>` takes `font` but not `font-size` or `color`, and `<layout>`
-  takes `margin` only (36pt by default; on `<document>` or `<section>` it
-  is an error). Put `font-size` and `color` on a `<column>` or a `<td>`,
+- `<document>` takes `font` but not `font-size` or `color`. `<layout>`
+  takes no attribute but `margin`, one to four lengths as in CSS
+  (`18mm 16mm 22mm`; 36pt by default; on `<document>` or `<section>` it is
+  an error). Put `font-size` and `color` on a `<column>` or a `<td>`,
   whose texts take them, or on each `<text>`. A `<table>` takes neither:
   put it in a `<column>` that sets them.
 - A box's `width` is a length, a slot (`xs` to `xxl`) or `fill`: no `%` and
@@ -259,28 +261,35 @@ A whole invoice template:
   what repeats on every page. Take the colours into `<tokens>`, and use a
   built-in font unless the developer has the font file or the text has
   letters a built-in font lacks (*Fonts*). Values that change from one
-  document to the next become `data-value`s, with sample data.
+  document to the next become `data-value`s, with sample data. A run of
+  spaces prints as one: for a wide gap, put the words in texts of a
+  `<row>` with a `gap`, or each in a column of its own width.
+- **Names and figures** come from the request or the project: never from
+  this skill's examples, nor a template's placeholders, its maker's name,
+  logo or "made with" line, unless asked.
 - **Bands that reach the page edges**, such as a coloured header and a
   notes and total strip: put `margin="0"` on the `<layout>`, give each
   band its `background` and a `padding` as wide as the margin was, and the
-  rest a `padding` of its own. A band then grows with what is in it. A
-  rect on a `<layer>` keeps the size it is given, so the flow's text runs
-  past its edge or leaves a gap. With no margin, a second page starts at
-  the very edge: where the document can run on, keep the margin, draw the
-  band on a layer of the first page, and give the header's box in the flow
-  the band's height less the margin.
+  rest a `padding` of its own. A band then grows with what is in it, and
+  the strip follows the table, whole with `paginate="no"`. A rect on a
+  `<layer>` keeps the size it is given, so the flow's text runs past its
+  edge or leaves a gap. Don't pin the strip to the foot with a box of the
+  page's height (`height="full"`): a box with a `height` doesn't break,
+  and what doesn't fit in it is cut off without an error. With no margin,
+  a second page starts at the very edge: where the document can run on,
+  keep the top and bottom margins (`margin="36pt 0"`), draw the band on a
+  layer of the first page, and give the header's box in the flow the
+  band's height less the margin.
 
   ```xml
   <layout margin="0">
-      <column height="full" justify="between">
-          <column gap="l">
-              <row background="primary" padding="36pt" justify="between">
-                  <text font-size="xxl" color="surface">Invoice</text>
-                  <text color="surface" data-value="seller.name">Northstar</text>
-              </row>
-              <column padding="0 36pt" gap="m"><text>Bill to</text></column>
-          </column>
-          <row align="stretch">
+      <column gap="l">
+          <row background="primary" padding="36pt" justify="between">
+              <text font-size="xxl" color="surface">Invoice</text>
+              <text color="surface" data-value="seller.name">Northstar</text>
+          </row>
+          <column padding="0 36pt" gap="m"><text>Bill to</text></column>
+          <row align="stretch" paginate="no">
               <column width="fill" background="accent" padding="24pt 24pt 24pt 36pt"><text>Notes</text></column>
               <column width="230pt" background="primary" padding="24pt 36pt 24pt 24pt"><text align="right" color="surface" data-value="total">$9,342.00</text></column>
           </row>
@@ -415,15 +424,15 @@ on GitHub, behind the "files" links.
 The rest of what the engine refuses, beside *Before you write*:
 
 - A section holds any number of `<layer>`s and at most one `<layout>` or
-  one `<markdown>`, painted in the order written. A second `<layout>`, or a
-  `<layout>` with a `<markdown>`, is an error.
+  one `<markdown>`, painted in the order written. A second `<layout>`, a
+  `<layout>` with a `<markdown>`, and a `<layout>` or `<layer>` straight in
+  `<document>` are errors.
 - `<layer>` cannot nest, and holds shapes, `text-at`, `img-at` and
   `barcode-at` only: a `<text>`, `<img>` or `<barcode>` in a layer is an
   error.
-- Regions on one edge stack in the order written, and `pin` chooses the edge
-  wherever the region is written.
-- `<region>` is only valid as a direct child of `<layout>`, not inside
-  layout containers.
+- A `<region>` is a direct child of `<layout>`, not of a box in it. Regions
+  on one edge stack in the order written; `pin` chooses the edge wherever
+  one is written.
 - `<frame>` accepts exactly one child, and takes no `gap`, `align` or
   `justify`.
 - A layer element takes `anchor`, or both `x` and `y`. `width` and `height`
@@ -474,17 +483,13 @@ The rest of what the engine refuses, beside *Before you write*:
 - `capture`, `capture-ref`, `capture-mode` and `capture-fallback` are on the
   layout `<text>` only, and a text cannot have both `capture` and
   `capture-ref`.
-- Putting `<layout>` or `<layer>` directly in `<document>`, without a
-  `<section>`, is a parse error.
 - `<table>` `cols` attribute uses `fr`, `pt`, `mm`, `in`, `%` and `auto`:
   e.g. `"2fr 1fr 120pt 20%"`, `"1fr 40mm"`, `"auto auto 60pt"`. `auto` and
   `fr` cannot share a table, and an entry that is none of these is an error.
-- `stroke-dash` is the lengths of the dashes and the gaps in turn, separated
-  by spaces or commas, each a length or a plain number in points: `"4pt
-  2pt"`, `"4 2"`, `"8 4 2 4"`. A part that isn't a length, a negative part
-  and a pattern of zeros are an error that names the part: `invalid
-  stroke-dash '4pt 2cm': '2cm' is not a length in pt, mm or in, like 4pt`.
-  The same holds for a `<shape>`'s `stroke-dash`.
+- `stroke-dash`, on a layer's shape or a `<shape>`, is the dashes and gaps
+  in turn, by spaces or commas, each a length or a number in points (`"4
+  2"`, `"8 4 2 4"`): a part that isn't one, a negative part or all zeros is
+  an error that names the part.
 - `<bookmark>` goes among layout elements, with an element after it in the
   same container, or as a section's first child (one there at most). A layer
   cannot hold one.
