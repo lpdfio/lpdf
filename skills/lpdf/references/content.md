@@ -7,7 +7,7 @@ The elements that put words, code, pictures, barcodes and form fields on the pag
 Plain text or mixed runs via `<span>` children. Text has one set of defaults wherever it is, in the flow and in a layer's `text-at`: the document's `font` or Helvetica, 11pt (`m`), and the `text` colour (`#1a1a1a`, or the colour the document names `text`). In the flow a text takes its `font`, `font-size` and `color` from the nearest box that sets them.
 
 ```xml
-<text font-size="m" font="body" color="muted" align="left">
+<text font-size="m" color="text-muted" align="left">
     Plain text content here.
 </text>
 
@@ -49,11 +49,15 @@ Plain text or mixed runs via `<span>` children. Text has one set of defaults whe
 **`<span>`** — inline run inside `<text>`. `href` is a URL, or `#id` to jump to the bookmark with that id. `bookmark-ref="id"` makes it a cross-reference to that bookmark (see Cross-references under [`<bookmark>`](navigation.md#bookmark--outline-entry-and-link-target)):
 
 ```xml
-<span font="heading" color="primary" href="https://lpdf.io" underline="true" strike="false">
-    linked bold text
-</span>
-<span href="#results" color="primary">see Results</span>
-<span bookmark-ref="results" color="primary">{bookmark-label}, on page {bookmark-page}</span>
+<column gap="m">
+    <text>
+        <span bold="true" color="primary" href="https://lpdf.io" underline="true">Linked bold text</span>,
+        <span href="#results" color="primary">see Results</span>,
+        <span bookmark-ref="results" color="primary">{bookmark-label}, on page {bookmark-page}</span>.
+    </text>
+    <bookmark id="results" label="Results"/>
+    <text>The results.</text>
+</column>
 ```
 
 **What a text holds.** A `<text>` holds words, `<span>`, `<code-span>` and `<fn>`, and nothing else. A `<text-at>` holds words, `<span>` and `<code-span>`, an `<fn>` words and `<span>`s, and a `<span>` or a `<code-span>` words only. Any other element in one is an error that names it and what the element around it holds, never dropped with its words: `<b> at line 3, col 12: unknown element in <text>, which holds words, <span>, <code-span> and <fn>`. A text is not HTML, so `<b>`, `<i>`, `<a>` and `<br/>` stop the render: bold words are a `<span bold="true">`, a link a `<span href="…">`, and a new line a new `<text>`. The builders' trees are read the same way: a text's nodes are strings, `L.span`, `L.codeSpan` and `L.fn`, and any other node is an error that names its type (`unknown node type 'b' in 'text', which holds strings, 'span', 'code-span' and 'fn'`).

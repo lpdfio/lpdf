@@ -134,5 +134,5 @@ The builder is `L.shape(ShapeAttr)`: `L.shape({ type: 'circle', r: '5pt', fill: 
 ```xml
 <divider/>                                      <!-- horizontal rule: the `line` color token (#737373) at `xs` (0.5pt) -->
 <divider direction="horizontal" color="#ddd" thickness="s"/>
-<divider direction="vertical"   color="muted"  thickness="1pt"/>
+<divider direction="vertical"   color="line-muted" thickness="1pt"/>
 ```

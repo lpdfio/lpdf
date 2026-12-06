@@ -56,7 +56,7 @@ A layer's shapes sit at a place on the page. For a shape that takes room in the 
 
 ```xml
 <rect x="50pt"   y="50pt"  width="200pt" height="100pt" fill="surface" stroke="primary" stroke-width="1pt" radius="4pt"/>
-<rect x="50pt"   y="170pt" width="200pt" height="60pt" fill="gradient:sky" shadow="3pt 3pt #000000 0.2"/>
+<rect x="50pt"   y="170pt" width="200pt" height="60pt" fill="surface-alt" shadow="3pt 3pt #000000 0.2"/>
 <rect anchor="top-left"    width="595.28pt" height="8pt" fill="primary"/>
 <rect anchor="bottom-left" width="595.28pt" height="4pt" fill="primary"/>
 ```
@@ -76,7 +76,7 @@ Placed by their box like a `rect`: the square of side `2r` for a circle, `2rx` Ã
 
 ```xml
 <line x1="0pt" y1="40pt" x2="595.28pt" y2="40pt" stroke="#ddd" stroke-width="0.5pt"/>
-<line x1="0pt" y1="0pt"  x2="595.28pt" y2="841.89pt" stroke="muted" stroke-dash="4 2" line-cap="round"/>
+<line x1="0pt" y1="0pt"  x2="595.28pt" y2="841.89pt" stroke="line-muted" stroke-dash="4 2" line-cap="round"/>
 ```
 
 `line-cap`: `butt | round | square`
@@ -171,9 +171,9 @@ The layout barcode's attributes (`type`, `data`, `ec`, `hrt`, `rows`, `columns`,
 
 ```xml
 <layer page="odd">
-    <text-at anchor="bottom-right" x="-40pt" y="-20pt" font-size="9pt" color="muted">Page {page} of {pages}</text-at>
+    <text-at anchor="bottom-right" x="-40pt" y="-20pt" font-size="9pt" color="text-muted">Page {page} of {pages}</text-at>
 </layer>
 <layer page="even">
-    <text-at anchor="bottom-left" x="40pt" y="-20pt" font-size="9pt" color="muted">Page {page} of {pages}</text-at>
+    <text-at anchor="bottom-left" x="40pt" y="-20pt" font-size="9pt" color="text-muted">Page {page} of {pages}</text-at>
 </layer>
 ```

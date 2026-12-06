@@ -1182,6 +1182,9 @@ mod source_file_tests {
 mod pdfx_render_tests;
 
 #[cfg(test)]
+mod skill_tests;
+
+#[cfg(test)]
 mod linearize_render_tests;
 
 #[cfg(test)]

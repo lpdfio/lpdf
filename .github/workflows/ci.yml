@@ -49,6 +49,11 @@ jobs:
       - name: Test the retry of the scripts' downloads
         run: node --test scripts/fetch-retry.test.mjs
 
+      # The agent skill, skills/lpdf/: its examples are copies of examples/, and a change to one has to reach the
+      # skill. The XML of SKILL.md and of its references renders in the core tests below (skill_tests.rs).
+      - name: Check the skill's examples against examples/
+        run: node scripts/sync-examples.mjs --check --only skill
+
       - name: Test core
         env:
           LPDF_PUBLIC_KEY: ${{ secrets.LPDF_PUBLIC_KEY }}

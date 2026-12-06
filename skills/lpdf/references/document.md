@@ -513,7 +513,7 @@ The margin is the flow's alone. A layer ignores it and measures from the page ed
 
     <!-- pinned region: reserved at an edge, not part of the flow -->
     <region pin="bottom" page="each">
-        <text align="center" color="muted">Page footer</text>
+        <text align="center" color="text-muted">Page footer</text>
     </region>
 </layout>
 ```
@@ -568,8 +568,8 @@ A header or a footer can show text from its own page. `capture="name"` on a `<te
 <layout>
     <region pin="top">
         <row gap="m">
-            <text width="fill" font-size="s" color="muted" capture-ref="chapter" capture-fallback="Front matter"/>
-            <text font-size="s" color="muted">Page {page}</text>
+            <text width="fill" font-size="s" color="text-muted" capture-ref="chapter" capture-fallback="Front matter"/>
+            <text font-size="s" color="text-muted">Page {page}</text>
         </row>
     </region>
     <column gap="m" paginate="break-before">
