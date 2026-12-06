@@ -91,6 +91,17 @@ composer require lpdfio/lpdf
 
 A PDF viewer, a PDF preview and export for Markdown files, a visual diff for PDFs, and an editor for Lpdf's XML with a live preview.
 
+## Agent skill
+
+A skill that teaches AI coding agents, such as Claude Code, Codex, Cursor
+and GitHub Copilot, to write Lpdf documents, render them and check the PDF.
+
+```bash
+gh skill install lpdfio/lpdf-skills lpdf
+```
+
+[lpdf.io/docs/agent-skill](https://lpdf.io/docs/agent-skill/?utm_campaign=core&utm_medium=referral&utm_source=readme)
+
 ## Features
 
 [FEATURES.md](FEATURES.md) lists what Lpdf supports, each with the version
@@ -98,7 +109,7 @@ it is in since and its limits: the PDF standards and output options and
 which of them combine, images, color, fonts and text, layout, barcodes,
 charts, forms, graphics, attachments, stamping existing PDFs, merging PDFs
 for print, data binding, the constants of the SDKs, JavaScript in a
-browser, and the render limits.
+browser, the command line and the agent skill, and the render limits.
 
 ## Docs
 

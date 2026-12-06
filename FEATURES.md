@@ -26,6 +26,7 @@ engine of v0.39.0.
 [Data binding](#data-binding) ·
 [Constants in the SDKs](#constants-in-the-sdks) ·
 [JavaScript in a browser](#javascript-in-a-browser) ·
+[Command line and agent skill](#command-line-and-agent-skill) ·
 [Render limits](#render-limits)
 
 ## PDF standards and output
@@ -618,6 +619,25 @@ A document built in code can name the words an attribute takes as constants. Doc
   `CanvasTransform`, no `LCrossIndustryInvoice` and no `toXml`: its
   `render` takes the XML of a document, or a `PdfDocument` tree made
   elsewhere.
+
+## Command line and agent skill
+
+| Supported | Since | Docs |
+|---|---|---|
+| The `lpdf` command of the npm package `@lpdfio/lpdf`, run with `npx @lpdfio/lpdf`, or as `lpdf` after `npm install -g @lpdfio/lpdf`: `convert` renders an XML file, a Markdown file or a folder of XML files to PDF, and `codegen` writes the code of an XML document for `js`, `dotnet`, `php`, `python` or `java` | 0.41.0 | [Installation, command line](https://lpdf.io/docs/install/#command-line) |
+| The agent skill `lpdf`, in the Agent Skills format, which teaches an AI coding agent to write a document, render it, look at the PDF and render it from an app: `gh skill install lpdfio/lpdf-skills lpdf` or `npx skills add lpdfio/lpdf-skills --skill lpdf`, and in the VS Code extension for GitHub Copilot | 0.41.0 | [Agent skill](https://lpdf.io/docs/agent-skill/) |
+
+- `convert` takes `--data`, a JSON file the document's `data-*` attributes
+  read, `--template`, an XML file a Markdown file is rendered in, the
+  license from `--license` or `LPDF_LICENSE`, and `--skip-encryption`. It
+  reads the files a document names with `src`, its fonts, images, files,
+  colour profiles and Markdown styles, relative to the document, and the
+  images of a Markdown file relative to it. A folder's documents that fail
+  are skipped, each with its error.
+- `codegen` takes `--target` and `--indent`, and writes to `--output` or
+  to the terminal.
+- The skill's main in `lpdfio/lpdf-skills` is always the one of the latest
+  release.
 
 ## Render limits
 
