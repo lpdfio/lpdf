@@ -54,10 +54,12 @@ Each time:
    Fix it and render again: the engine stops at the first error. Never
    guess an attribute or a value; look it up in the references
    (*Where to look*).
-3. Look at every page of the PDF, and of the original when there is one,
-   and check it against what was asked: text that runs over or is cut,
-   labels shortened to `…`, page breaks, alignment, spacing, fonts,
-   anything missing. If your file tool reads PDFs, read the whole file
+3. After each render, look at every page of the PDF, and of the original
+   when there is one, and check it against what was asked: text that runs
+   over or is cut, labels shortened to `…`, page breaks, alignment,
+   spacing, fonts, anything missing. A fix moves what comes after it, so
+   look at every page again, not only the one you fixed. If your file
+   tool reads PDFs, read the whole file
    (a page range can need poppler). Otherwise make pictures of the pages:
    `pdftoppm -png -r 80 invoice.pdf page` with poppler; on macOS,
    `sips -s format png invoice.pdf --out page.png` or
@@ -101,7 +103,9 @@ on its own. Inside it:
   (wrapping when they run out of width), `<grid cols="3">` in equal columns,
   and `<frame>` holds one child, which it centres. These boxes take
   `padding`, `background`, `border`, `radius`, `width` and `height`, and
-  all but `<frame>` take `gap`, `align` and `justify`.
+  all but `<frame>` take `gap`, `align` and `justify`. A box narrower than
+  the column it is in sits at its left: to put it at the right, such as an
+  invoice's totals, wrap it in `<row justify="end">`.
 - `<table cols="3fr 1fr 100pt">` holds `<thead>` and `<tr>` rows of `<td>`
   cells. A long table splits between rows and repeats its header.
 - `<text>` is a paragraph, with `<span>` for runs in it (`bold`, `color`,
@@ -147,8 +151,9 @@ app ship it.
 
 - `<document>` takes `font` but not `font-size` or `color`, and `<layout>`
   takes `margin` only (36pt by default; on `<document>` or `<section>` it
-  is an error). Put `font-size` and `color` on a `<column>`, whose texts
-  take them, or on each `<text>`.
+  is an error). Put `font-size` and `color` on a `<column>` or a `<td>`,
+  whose texts take them, or on each `<text>`. A `<table>` takes neither:
+  put it in a `<column>` that sets them.
 - A box's `width` is a length, a slot (`xs` to `xxl`) or `fill`: no `%` and
   no `fr`, which are for a table's `cols`. A `<column>` with no `width` in
   a `<row>` can come out narrower than a `<row>` inside it, which then
@@ -160,6 +165,9 @@ app ship it.
   `head-border` on the `<table>`; for a line under a block, a `<divider>`.
 - A `<text>` has no `padding`, `background` or `border`: put it in a
   `<column>` that has them.
+- For none, leave the attribute out: `padding="0"` on a `<text>` is still
+  an error, and `border="0"` or `border="none"` is one on any box, as a
+  `border` is a thickness and a colour (`border="s #ccc"`).
 - A `<span>` takes no `data-` attribute. For a value from data inside a
   sentence, write a `<row gap="0">` of texts, the value's with
   `data-value`, and the spaces around it as `&#160;`: a plain space at the
