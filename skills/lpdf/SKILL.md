@@ -128,10 +128,10 @@ on its own. Inside it:
   `href`). Then `<img name="logo">`, `<list>` and `<li>`, `<code>`,
   `<barcode>`, `<chart>`, `<field>`, `<divider>`, `<shape>`, `<link>`.
 - `<region pin="top">` and `<region pin="bottom">` are the header and the
-  footer of every page; `{page}` and `{pages}` in their text print the page
-  numbers.
-- `paginate="break-before"` starts a new page, `paginate="keep-next"` keeps
-  a heading with what follows it, `paginate="no"` never splits a box.
+  footer of every page, where `{page}` and `{pages}` print the page numbers.
+- On a child of `<layout>`, not in a box, `paginate="break-before"` starts
+  a new page and `paginate="keep-next"` keeps a heading with what follows
+  it. `paginate="no"` never splits a box, at any depth.
 
 **Layers** place content at coordinates on the page, under or over the
 flow: `<rect>`, `<line>`, `<text-at>`, `<img-at>`, `<barcode-at>`. Use one
