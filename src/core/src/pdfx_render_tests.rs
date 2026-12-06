@@ -469,12 +469,10 @@ fn render_brochure() -> Vec<u8> {
     let dir = test_dir().join("../examples/5-brochure");
     let xml = String::from_utf8(read(&dir.join("document.xml"))).expect("UTF-8");
     let mut engine = LpdfEngine::new("");
-    for (name, src) in crate::parse::font_srcs(&xml).expect("the example parses") {
-        engine.load_font(&name, &read(&dir.join(src)));
-    }
     for source in crate::source_files(&xml).expect("the example parses") {
         let bytes = read(&dir.join(&source.src));
         match source.kind {
+            crate::SourceKind::Font => engine.load_font(&source.key, &bytes),
             crate::SourceKind::Image => engine.load_image(&source.key, &bytes),
             crate::SourceKind::Profile => engine.load_profile(&source.key, &bytes),
             other => panic!("the brochure names no {other:?}"),

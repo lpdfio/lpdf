@@ -713,6 +713,8 @@ pub fn check_license(token: &str, now_unix: i64) -> String {
 /// What kind of file a `src` of a document names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceKind {
+    /// The `src` of a `<font>`, loaded under the font's `ref` or name with `load_font`.
+    Font,
     /// The `src` of an `<image>`, loaded under the image's `ref` or name with `load_image`.
     Image,
     /// The `src` of a `<markdown-styles>`, loaded under the `src` itself with `load_markdown_styles`.
@@ -727,19 +729,23 @@ pub enum SourceKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceFile {
     pub kind: SourceKind,
-    /// What it is loaded under: the `ref` or name of an image, the `src` of a styles file.
+    /// What it is loaded under: the `ref` or name of a font or an image, the `src` of a styles file.
     pub key:  String,
     pub src:  String,
 }
 
-/// The files that the XML document `xml` names with a `src`: its images, the files of its Markdown styles, the files
-/// it carries and its colour profiles. A font is not among them: the command line draws in the built-in fonts.
+/// The files that the XML document `xml` names with a `src`: its fonts, its images, the files of its Markdown styles,
+/// the files it carries and its colour profiles.
 pub fn source_files(xml: &str) -> Result<Vec<SourceFile>, String> {
     let doc = roxmltree::Document::parse(xml).map_err(|e| format!("XML parse error: {e}"))?;
     let mut files = Vec::new();
     for node in doc.descendants().filter(|n| n.is_element()) {
         let Some(src) = node.attribute("src") else { continue };
         match node.tag_name().name() {
+            "font" => {
+                let key = node.attribute("ref").or_else(|| node.attribute("name")).unwrap_or(src);
+                files.push(SourceFile { kind: SourceKind::Font, key: key.to_string(), src: src.to_string() });
+            }
             "image" => {
                 let key = node.attribute("ref").or_else(|| node.attribute("name")).unwrap_or(src);
                 files.push(SourceFile { kind: SourceKind::Image, key: key.to_string(), src: src.to_string() });
@@ -769,6 +775,17 @@ pub fn asks_for_encryption(xml: &str) -> bool {
         .filter(|n| n.has_tag_name("document"))
         .flat_map(|document| document.children())
         .any(|n| n.has_tag_name("output") && n.attribute("encrypt").is_some())
+}
+
+/// Whether the XML document `xml` asks for a standard whose file carries the date it is made: an `<output>` of its
+/// `<document>` with `pdfa`, `pdfua` or `pdfx`, whose render needs `created_on`. A document that does not parse
+/// doesn't, and its render says why.
+pub fn asks_for_a_standard(xml: &str) -> bool {
+    let Ok(doc) = roxmltree::Document::parse(xml) else { return false };
+    doc.descendants()
+        .filter(|n| n.has_tag_name("document"))
+        .flat_map(|document| document.children())
+        .any(|n| n.has_tag_name("output") && ["pdfa", "pdfua", "pdfx"].iter().any(|name| n.attribute(*name).is_some()))
 }
 
 /// The template that wraps a `.md` file when it is rendered with no template of its own: A4, a margin and the
@@ -1152,6 +1169,16 @@ mod source_file_tests {
     use super::{source_files, SourceFile, SourceKind};
 
     #[test]
+    fn a_font_with_a_src_is_a_source_file_under_its_ref_or_name() {
+        let xml = r#"<lpdf version="1"><assets><font name="body" src="fonts/body.ttf"/><font name="brand" ref="b" src="b.ttf"/>
+            <font name="heading" core="Helvetica-Bold"/></assets><document><section><layout/></section></document></lpdf>"#;
+        assert_eq!(source_files(xml).unwrap(), vec![
+            SourceFile { kind: SourceKind::Font, key: "body".into(), src: "fonts/body.ttf".into() },
+            SourceFile { kind: SourceKind::Font, key: "b".into(), src: "b.ttf".into() },
+        ]);
+    }
+
+    #[test]
     fn a_profile_with_a_src_is_a_source_file_under_its_ref_or_name() {
         let xml = r#"<lpdf version="1"><assets><profile name="press" src="press.icc"/><profile name="other" ref="o" src="o.icc"/>
             <profile name="loaded"/></assets><document><section><layout/></section></document></lpdf>"#;
@@ -1163,7 +1190,33 @@ mod source_file_tests {
 }
 
 #[cfg(test)]
+mod asks_for_a_standard_tests {
+    use super::asks_for_a_standard;
+
+    fn document(output: &str) -> String {
+        format!(r#"<lpdf version="1"><document>{output}<section><layout><text>a</text></layout></section></document></lpdf>"#)
+    }
+
+    #[test]
+    fn an_output_with_pdfa_pdfua_or_pdfx_asks_for_one() {
+        for output in [r#"<output pdfa="2b"/>"#, r#"<output pdfua="1"/>"#, r#"<output pdfx="4" profile="press"/>"#] {
+            assert!(asks_for_a_standard(&document(output)), "{output}");
+        }
+    }
+
+    #[test]
+    fn a_document_with_no_output_one_with_only_encrypt_or_one_that_does_not_parse_does_not() {
+        assert!(!asks_for_a_standard(&document("")));
+        assert!(!asks_for_a_standard(&document(r#"<output encrypt="aes-256"/>"#)));
+        assert!(!asks_for_a_standard(r#"<lpdf version="1"><document><output pdfa="2b"/>"#));
+    }
+}
+
+#[cfg(test)]
 mod pdfx_render_tests;
+
+#[cfg(test)]
+mod skill_tests;
 
 #[cfg(test)]
 mod linearize_render_tests;
