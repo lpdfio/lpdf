@@ -30,7 +30,9 @@ npx @lpdfio/lpdf codegen --input invoice.xml --target dotnet --output Invoice.cs
 ```
 
 Where `lpdf --help` answers, `lpdf` is installed (`npm install -g
-@lpdfio/lpdf`): run `lpdf convert …` and `lpdf codegen …` instead.
+@lpdfio/lpdf`): run `lpdf convert …` and `lpdf codegen …` instead. Without
+Node.js, render with a short script of the app's SDK (*In the app*) that
+writes the PDF to a file.
 
 - **convert:** `--input` is an XML file, a Markdown file or a folder,
   `--output` the PDF (a folder for a folder), `--data` a JSON file that the
