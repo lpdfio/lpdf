@@ -59,12 +59,14 @@ Each time:
    when there is one, and check it against what was asked: text that runs
    over or is cut, a word or a number broken inside it (`Consulta` over
    `tion`: its column is too narrow), labels shortened to `…`, page
-   breaks, alignment, spacing, fonts, anything missing. A fix moves what
-   comes after it, so look at every page again: the first and those you
-   think it didn't touch too. If your file tool reads PDFs, read the whole
-   file (a page range can need poppler). Otherwise make pictures of the
-   pages in a folder made anew for each render, so no picture is of an
-   earlier one: `rm -rf lpdf-pages && mkdir lpdf-pages`, then with poppler
+   breaks, alignment, spacing, fonts, the lines above, under and between
+   blocks, anything missing. A fix moves what comes after it, so look at
+   every page again: the first and those you think it didn't touch too. If
+   your file tool reads PDFs, read the whole file, giving no page range: a
+   range can need poppler. Otherwise make pictures of the pages, whatever
+   makes them, in `lpdf-pages/` in the project, made anew for each render
+   so no picture is of an earlier one:
+   `rm -rf lpdf-pages && mkdir lpdf-pages`, then with poppler
    `pdftoppm -png -r 80 invoice.pdf lpdf-pages/page`; on macOS,
    `sips -s format png invoice.pdf --out lpdf-pages/page.png` or
    `qlmanage -t -s 1000 -o lpdf-pages invoice.pdf`, both of the first page
@@ -76,10 +78,14 @@ Each time:
    node -e "const {PdfEngine}=require('@lpdfio/lpdf'),fs=require('fs');fs.rmSync('lpdf-pages',{recursive:true,force:true});fs.mkdirSync('lpdf-pages');new PdfEngine().splitEvery({name:'r.pdf',pdf:fs.readFileSync('report.pdf')},1).then(p=>p.forEach((b,i)=>fs.writeFileSync('lpdf-pages/page-'+(i+1)+'.pdf',b)))"
    ```
 
-   Only when none of these works, say so and ask the developer to look.
+   If the shell refuses it, put the code in `lpdf-pages.cjs` in the
+   project, run `node lpdf-pages.cjs` and delete the file; never install a
+   second copy of the package. Only when none of these works, say so and
+   ask the developer to look.
 4. After the last change, render once more and look at every page: the
    PDF beside the XML is then the one you checked. Tell the developer what
-   changed. They can open the PDF, or watch the XML in the VS Code
+   changed, and each difference from the request or the original that you
+   saw and left. They can open the PDF, or watch the XML in the VS Code
    extension's live preview.
 5. Wire it into the app (*In the app*).
 
@@ -128,16 +134,18 @@ on its own. Inside it:
 **Layers** place content at coordinates on the page, under or over the
 flow: `<rect>`, `<line>`, `<text-at>`, `<img-at>`, `<barcode-at>`. Use one
 only for what sits at a fixed place on the page, such as a band, a
-watermark or a letterhead. Move everything else through the flow: the order
-of the elements, `align`, `justify`, `width`, `gap`, `padding` and regions.
+watermark or a letterhead. A layer is drawn on every page of its section
+unless its `page` says otherwise: `page="first"` for the first only. Move
+everything else through the flow: the order of the elements, `align`,
+`justify`, `width`, `gap`, `padding` and regions.
 
 **Sizes.** A length is a number with `pt`, `mm` or `in`: `12pt`, `20mm`,
 `0.5in`. `px`, `cm`, `em` and `%` are errors; only `0` takes no unit. A CSS
-pixel is 0.75pt. Spacing, font sizes, borders and radii also take the token
-names `xs`, `s`, `m`, `l`, `xl` and `xxl`, each on its own scale:
-`gap="m"` is 8pt, `font-size="m"` is 11pt, `border="s #ccc"` is 1pt. A text
-is 11pt Helvetica in `#1a1a1a` unless a box around it or the document says
-otherwise.
+pixel is 0.75pt: `8px 12px` is `6pt 9pt`, never `8pt 12pt`. Spacing, font
+sizes, borders and radii also take the token names `xs`, `s`, `m`, `l`,
+`xl` and `xxl`, each on its own scale: `gap="m"` is 8pt, `font-size="m"`
+is 11pt, `border="s #ccc"` is 1pt. A text is 11pt Helvetica in `#1a1a1a`
+unless a box around it or the document says otherwise.
 
 **Colours** are hex, `rgb()`, `hsl()`, `cmyk()` or a name from
 `<tokens><colors>`, with no alpha: fade a box with `opacity`.
@@ -177,6 +185,9 @@ app ship it.
 - For none, leave the attribute out: `padding="0"` on a `<text>` is still
   an error, and `border="0"` or `border="none"` is one on any box, as a
   `border` is a thickness and a colour (`border="s #ccc"`).
+- A run of spaces prints as one: for a wide gap, such as between a label
+  and its value, put the words in texts of a `<row>` with a `gap`, or each
+  in a column of its own width.
 - A `<span>` takes no `data-` attribute. For a value from data inside a
   sentence, write a `<row gap="0">` of texts, the value's with
   `data-value`, and the spaces around it as `&#160;`: a plain space at the
@@ -261,9 +272,7 @@ A whole invoice template:
   what repeats on every page. Take the colours into `<tokens>`, and use a
   built-in font unless the developer has the font file or the text has
   letters a built-in font lacks (*Fonts*). Values that change from one
-  document to the next become `data-value`s, with sample data. A run of
-  spaces prints as one: for a wide gap, put the words in texts of a
-  `<row>` with a `gap`, or each in a column of its own width.
+  document to the next become `data-value`s, with sample data.
 - **Names and figures** come from the request or the project: never from
   this skill's examples, nor a template's placeholders, its maker's name,
   logo or "made with" line, unless asked.
@@ -278,7 +287,7 @@ A whole invoice template:
   fit runs over what follows until the page's foot cuts it off, without an
   error. With no margin, a second page starts at the very edge: where the
   document can run on, keep the top and bottom margins (`margin="36pt 0"`),
-  draw the band on a layer of the first page, and give the header's box in
+  draw the band on a `<layer page="first">`, and give the header's box in
   the flow the band's height less the margin.
 
   ```xml
@@ -310,7 +319,7 @@ A whole invoice template:
   | `<table>` with column widths | `<table cols="2fr 1fr 80pt">` |
   | `<b>`, `<strong>` | `<span bold="true">` in a `<text>` |
   | `<br>`, `<p>` | a new `<text>`: a `<text>` holds no other element than `<span>`, `<code-span>` and `<fn>` |
-  | `px` | `pt`, at 0.75pt a pixel |
+  | `px` | `pt`, at 0.75pt a pixel: `padding: 8px 12px` is `padding="6pt 9pt"`, a `2px` border `1.5pt` |
   | `@page` header and footer | `<region pin="top">`, `<region pin="bottom">` |
   | `page-break-before` | `paginate="break-before"` |
 
@@ -430,11 +439,8 @@ The rest of what the engine refuses, beside *Before you write*:
 - `<layer>` cannot nest, and holds shapes, `text-at`, `img-at` and
   `barcode-at` only: a `<text>`, `<img>` or `<barcode>` in a layer is an
   error.
-- A `<region>` is a direct child of `<layout>`, not of a box in it. Regions
-  on one edge stack in the order written; `pin` chooses the edge wherever
-  one is written.
-- `<frame>` accepts exactly one child, and takes no `gap`, `align` or
-  `justify`.
+- A `<region>` is a direct child of `<layout>`, not of a box in it;
+  regions on one edge stack in the order written.
 - A layer element takes `anchor`, or both `x` and `y`. `width` and `height`
   replace `w` and `h`, and a circle or ellipse is placed by its box (no
   `cx`, `cy`). A barcode has no `size`.
@@ -464,9 +470,8 @@ The rest of what the engine refuses, beside *Before you write*:
   words, `<span>` and `<code-span>`; an `<fn>` words and `<span>`; a
   `<span>` or a `<code-span>` words only. Any other element in one, an HTML
   `<b>` or `<br/>` among them, is an error.
-- A `<shape>` needs what its type needs: a `rect` and an `ellipse` `width`
-  and `height`, a `circle` an `r`. A circle takes no `width` or `height`,
-  and a rect no `r`.
+- A `<shape>` `rect` or `ellipse` needs `width` and `height`, no `r`; a
+  `circle` needs an `r`, no `width` or `height`.
 - An alias is a slot's name of your own, never another alias, and it cannot
   be `xs` to `xxl`, `fill` or `full`. Any name passes the schema, so the
   engine catches a mistyped one.
@@ -475,24 +480,18 @@ The rest of what the engine refuses, beside *Before you write*:
 - `ruling` on a section names a `<ruling>` of `<tokens><rulings>`. A set of
   `<lines>` takes a step or a count in each direction, not both, and makes
   no cell under 2.5pt; a count is 1 to 100.
-- A colour is hex, `cmyk()` (0–100), `rgb()` (0–255) or `hsl()` (hue 0–360,
-  `%` on the rest), with commas or spaces but not both, and no alpha:
-  anything else, or a value out of range, is an error. A gradient's colours
-  are all CMYK, all RGB, or all tints of one spot colour. Only a spot colour
-  takes a tint (`brand 30%`).
+- In a colour, `cmyk()` takes 0–100, `rgb()` 0–255, `hsl()` a hue 0–360
+  and `%` on the rest, by commas or spaces but not both: out of range is an
+  error. A gradient's colours are all CMYK, all RGB, or all tints of one
+  spot colour, and only a spot colour takes a tint (`brand 30%`).
 - `capture`, `capture-ref`, `capture-mode` and `capture-fallback` are on the
-  layout `<text>` only, and a text cannot have both `capture` and
-  `capture-ref`.
-- `<table>` `cols` attribute uses `fr`, `pt`, `mm`, `in`, `%` and `auto`:
-  e.g. `"2fr 1fr 120pt 20%"`, `"1fr 40mm"`, `"auto auto 60pt"`. `auto` and
-  `fr` cannot share a table, and an entry that is none of these is an error.
-- `stroke-dash`, on a layer's shape or a `<shape>`, is the dashes and gaps
-  in turn, by spaces or commas, each a length or a number in points (`"4
-  2"`, `"8 4 2 4"`): a part that isn't one, a negative part and all zeros
-  are errors.
-- `<bookmark>` goes among layout elements, with an element after it in the
-  same container, or as a section's first child (one there at most). A layer
-  cannot hold one.
+  layout `<text>` only, and never both `capture` and `capture-ref`.
+- A table's `cols` are `fr`, `pt`, `mm`, `in`, `%` or `auto`
+  (`"2fr 1fr 120pt 20%"`), and `auto` and `fr` cannot share a table.
+- `stroke-dash` is dashes and gaps in turn, lengths or numbers in points
+  (`"8 4 2 4"`): a negative part or all zeros is an error.
+- A `<bookmark>` goes among layout elements, with one after it in its
+  container, or first in a section (one there at most), never in a layer.
 - A document has one `type="toc"` section at most.
 - `ocg` is `print` or `screen`, on every element that draws. A form field
   can't be in `print` content. With `pdfa` or `pdfua` every group shows;
