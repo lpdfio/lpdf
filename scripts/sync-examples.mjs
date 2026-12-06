@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Copies the examples in examples/ to the three places that show them, so there is one source:
+// Copies the examples in examples/ to the four places that show them, so there is one source:
 //
+//   the skill       skills/lpdf/examples/<id>.xml        what the agent skill reads as models: the XML and the data only
 //   the extension   repos/lpdf-vscode/templates/<id>/    what Lpdf: New Document offers
 //   the demo        <pages>/ui/demo/examples/     the examples of the demo on lpdf.io, with index.json
 //   the docs        <pages>/www/docs/content/examples/<id>.md, and <pages>/docs-site/public/examples/<id>/
@@ -24,9 +25,10 @@
 //
 // Usage: node scripts/sync-examples.mjs            write the files
 //        node scripts/sync-examples.mjs --check    list the files that are not as this would write them, exit 1 if any
+//        --only skill|extension|demo|docs          one place only, as CI checks the skill without the other checkouts
 //
 // The pages checkout is found at repos/lpdf-pages, as the Makefile does, or at $PAGES_DIR or --pages <dir>.
-// Without one, only the extension is synced.
+// Without one, only the skill and the extension are synced.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,6 +41,12 @@ const examplesDir = path.join(repo, 'examples');
 const args = process.argv.slice(2);
 const check = args.includes('--check');
 const pagesArg = args.includes('--pages') ? args[args.indexOf('--pages') + 1] : undefined;
+const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : undefined;
+const TARGET_KEYS = ['skill', 'extension', 'demo', 'docs'];
+if (only !== undefined && !TARGET_KEYS.includes(only)) {
+    console.error(`sync-examples: --only takes ${TARGET_KEYS.join(', ')}, not ${only ?? 'nothing'}`);
+    process.exit(2);
+}
 const pagesDir = path.resolve(pagesArg ?? process.env.PAGES_DIR ?? path.join(repo, 'repos', 'lpdf-pages'));
 
 /** A document of this many lines or fewer is shown whole in its docs page; a longer one is linked. */
@@ -155,7 +163,22 @@ function extensionTarget(examples) {
         const top = rel.split('/')[0];
         return fs.existsSync(path.join(root, top, MARKER));
     };
-    return { name: 'the extension', root, files, owns, protectUnmarked: true };
+    return { key: 'extension', name: 'the extension', root, files, owns, protectUnmarked: true };
+}
+
+/**
+ * The agent skill's examples, to read as models: the XML and the data, flat. The fonts and images stay in examples/,
+ * which the skill links to on GitHub.
+ */
+function skillTarget(examples) {
+    const root = path.join(repo, 'skills', 'lpdf', 'examples');
+    const files = new Map();
+    for (const example of examples) {
+        files.set(`${example.id}.xml`, example.xml);
+        if (example.data) files.set(`${example.id}.json`, example.data);
+        if (example.markdown) files.set(`${example.id}-markdown.xml`, example.markdown);
+    }
+    return { key: 'skill', name: 'the skill', root, files, owns: () => true };
 }
 
 function demoTarget(examples) {
@@ -175,7 +198,7 @@ function demoTarget(examples) {
             markdown: example.markdown ? `${example.id}/document-markdown.xml` : null,
         })),
     }));
-    return { name: 'the demo', root, files, owns: () => true };
+    return { key: 'demo', name: 'the demo', root, files, owns: () => true };
 }
 
 /** The first comment of a document: what it says it shows, without the indent. */
@@ -251,9 +274,9 @@ function docsTargets(examples) {
     }
     return [
         // index.json is read by docs-site/astro.config.mjs for the sidebar; the content sync reads only the .md files.
-        { name: 'the docs pages', root: path.join(pagesDir, 'www', 'docs', 'content', 'examples'), files: pages, owns: () => true },
+        { key: 'docs', name: 'the docs pages', root: path.join(pagesDir, 'www', 'docs', 'content', 'examples'), files: pages, owns: () => true },
         // document.pdf is rendered by the docs build, not written here, and is not in git: it is not this script's to remove.
-        { name: 'the docs downloads', root: path.join(pagesDir, 'docs-site', 'public', 'examples'), files: downloads, owns: rel => !rel.endsWith('/document.pdf') },
+        { key: 'docs', name: 'the docs downloads', root: path.join(pagesDir, 'docs-site', 'public', 'examples'), files: downloads, owns: rel => !rel.endsWith('/document.pdf') },
     ];
 }
 
@@ -316,7 +339,7 @@ function apply(target) {
 
 const examples = readExamples();
 if (examples.length === 0) fail(`no examples in ${examplesDir}`);
-const targets = [extensionTarget(examples)];
+const targets = [skillTarget(examples), extensionTarget(examples)];
 if (fs.existsSync(path.join(pagesDir, 'www'))) {
     targets.push(demoTarget(examples), ...docsTargets(examples));
 } else {
@@ -324,7 +347,7 @@ if (fs.existsSync(path.join(pagesDir, 'www'))) {
 }
 
 let total = 0;
-for (const target of targets) {
+for (const target of targets.filter(t => only === undefined || t.key === only)) {
     console.log(`${check ? 'Checking' : 'Syncing'} ${target.name} (${examples.length} examples)`);
     total += apply(target);
 }
