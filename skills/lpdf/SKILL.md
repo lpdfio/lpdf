@@ -79,10 +79,10 @@ Each time:
    node -e "const {PdfEngine}=require('@lpdfio/lpdf'),fs=require('fs');fs.rmSync('lpdf-pages',{recursive:true,force:true});fs.mkdirSync('lpdf-pages');new PdfEngine().splitEvery({name:'r.pdf',pdf:fs.readFileSync('report.pdf')},1).then(p=>p.forEach((b,i)=>fs.writeFileSync('lpdf-pages/page-'+(i+1)+'.pdf',b)))"
    ```
 
-   If the shell refuses it, put the code in `lpdf-pages.cjs` and run it with
-   `node`, then delete it; never install a second copy of the package. In
-   another language, the app's SDK splits too (`splitEvery`, in
-   [references/existing-pdfs.md](references/existing-pdfs.md)). Only when
+   If the shell refuses it, put the code in `lpdf-pages.cjs` in the project
+   and run it with `node`, then delete it; never install a second copy of
+   the package. In another language, the app's SDK splits too (`splitEvery`,
+   in [references/existing-pdfs.md](references/existing-pdfs.md)). Only when
    none of these works, say so and ask the developer to look.
 4. After the last change, render once more and look at every page: the
    PDF beside the XML is then the one you checked. Tell the developer what
