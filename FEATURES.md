@@ -631,7 +631,7 @@ A document built in code can name the words an attribute takes as constants. Doc
   read, `--template`, an XML file a Markdown file is rendered in, the
   license from `--license` or `LPDF_LICENSE`, and `--skip-encryption`. It
   reads the files a document names with `src`, its fonts, images, files,
-  colour profiles and Markdown styles, relative to the document, and the
+  color profiles and Markdown styles, relative to the document, and the
   images of a Markdown file relative to it. A folder's documents that fail
   are skipped, each with its error.
 - `convert` gives a document whose `<output>` asks for PDF/A, PDF/UA or

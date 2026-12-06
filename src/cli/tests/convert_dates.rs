@@ -1,5 +1,6 @@
 // The date a file that meets a standard carries, through the binary: `convert` dates a document whose `<output>` asks
-// for PDF/A, PDF/UA or PDF/X with the time it renders, and leaves any other undated, so it gives the same bytes.
+// for PDF/A, PDF/UA or PDF/X with the time it renders, a `.md` file in such a template too, and leaves any other
+// undated, so it gives the same bytes.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -91,4 +92,27 @@ fn a_folder_dates_its_pdfa_document_and_not_the_others() {
     assert!(output.status.success() && !stderr(&output).contains("Skipping"), "{}", stderr(&output));
     assert!(creation_date(&std::fs::read(out.join("archive.pdf")).expect("the PDF/A file was written")).is_some());
     assert_eq!(creation_date(&std::fs::read(out.join("plain.pdf")).expect("the plain file was written")), None);
+}
+
+#[test]
+fn a_markdown_file_in_a_template_that_asks_for_pdfa_is_dated_the_time_it_renders() {
+    let folder = workspace();
+    let template = folder.join("archive.xml");
+    std::fs::write(
+        &template,
+        r#"<lpdf version="1"><assets><font name="body" src="fonts/body.ttf"/></assets><document font="body"><output pdfa="2b"/><section><markdown><markdown-content data-value="markdown"/></markdown></section></document></lpdf>"#,
+    )
+    .expect("a file for the test");
+    let input = folder.join("notes.md");
+    std::fs::write(&input, "Notes to keep\n").expect("a file for the test");
+    let output_path = folder.join("notes.pdf");
+
+    let before = now();
+    let output = lpdf(&[
+        "convert", "--input", input.to_str().unwrap(), "--template", template.to_str().unwrap(), "--output", output_path.to_str().unwrap(),
+    ]);
+    let after = now();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let date = creation_date(&std::fs::read(&output_path).expect("the PDF was written")).expect("a /CreationDate");
+    assert!(before <= date && date <= after, "{before} <= {date} <= {after}");
 }
