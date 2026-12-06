@@ -1669,7 +1669,7 @@
             <text font-size="s" bold="true" color="#17202e">Licence and price</text>
           </td>
           <td padding="5pt 6pt" background="#ffffff">
-            <text font-size="s" color="#17202e">free under $1M; $299 or $999 per system</text>
+            <text font-size="s" color="#17202e">free under $1M; $999 per organization, quote over $10M</text>
           </td>
           <td padding="5pt 6pt" background="#ffffff">
             <text font-size="s" color="#17202e">MIT, free</text>
