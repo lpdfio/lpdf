@@ -1,285 +1,482 @@
 # Lpdf License
 
-Copyright © 2026 Codesense LLC
+Version of 2026-12-05
+
+Required Notice: Copyright © 2026 Codesense LLC (https://lpdf.io)
+
+<https://lpdf.io/license/2026-12-05/>
 
 License inquiries: license@lpdf.io
 
----
+## 1. Acceptance
 
-## Choosing Your License
+In order to get any license under these terms, you must agree to them as
+both strict obligations and conditions to all your licenses.
 
-Lpdf is available under three license tiers: a free Community License for individuals and qualifying organizations, a Professional License for mid-size commercial use, and an Enterprise License for larger organizations. Which tier applies matters only in production: use in non-production environments is covered by the Community License for every organization, whatever its revenue. All license tiers receive the complete feature set — no capabilities are gated behind paid plans.
+## 2. Copyright License
 
-### Definitions
+The licensor grants you a copyright license for the software to do
+everything you might do with the software that would otherwise infringe the
+licensor's copyright in it for any permitted purpose. However, you may only
+distribute the software according to section 3 (Distribution License) and
+make changes or new works based on the software according to section 5
+(Changes and New Works License).
 
-"Production environment" means any environment in which the Software processes real user data or supports live business operations, including staging environments accessible by end users.
+## 3. Distribution License
 
-"Production System" means a distinct, independently operated system, application, or automated workflow that uses the Software in a production environment, where "independently operated" means it serves a separate and identifiable purpose, user base, or business function. For the avoidance of doubt: multiple delivery channels (web, mobile, desktop, API) of the same system serving the same purpose and user base constitute a single Production System; all internal business operations of an organization where the organization's own personnel are the sole end users constitute a single Production System regardless of the number of internal systems or services involved; a service or component that operates exclusively as part of a larger system and has no independent production deployment is not a separate Production System; and a shared internal service or gateway that provides functionality to multiple otherwise-independent Production Systems does not itself constitute a single Production System encompassing them — each Production System it serves is counted and licensed individually.
+The licensor grants you an additional copyright license to distribute copies
+of the software for any permitted purpose. Your license to distribute covers
+distributing the software with changes and new works permitted by section 5
+(Changes and New Works License).
 
-### Equal Features Across All Tiers
+## 4. Notices
 
-Every user of Lpdf, regardless of license tier, has access to the same library, the same layout engine, the same adapters, and the same output quality. Licensing determines the terms of use, not the features available.
+You must ensure that anyone who gets a copy of any part of the software from
+you also gets a copy of these terms or the URL for them above, as well as
+copies of any plain-text lines beginning with `Required Notice:` that the
+licensor provided with the software.
 
-### Transitive Dependency
+Parts of the software that others wrote come under their own licenses, which
+the notices shipped with the software list. These terms do not change those
+licenses.
 
-If Lpdf is pulled in as an indirect dependency of another library or framework rather than used directly in your project, the Community License terms apply automatically with respect to revenue thresholds — no upgrade to a Professional or Enterprise License is required solely on account of the indirect dependency. 
+## 5. Changes and New Works License
 
-The author of the wrapping library or framework is responsible for obtaining a valid license key; end users of that library or framework are not required to obtain a separate Lpdf license key for their indirect use. 
+The licensor grants you an additional copyright license to make changes and
+new works based on the software for any permitted purpose.
 
-This exemption does not apply if the dependency was introduced, created, or controlled by the licensee's organization for the purpose of circumventing license requirements.
+## 6. Patent License
 
-### Non-Production Use
+The licensor grants you a patent license for the software that covers patent
+claims the licensor can license, or becomes able to license, that you would
+infringe by using the software.
 
-Use of the Software in non-production environments is covered by the Community License for any organization, whatever its annual gross revenue, with no time limit. The revenue thresholds below determine which license is required for use in a production environment.
+## 7. Community License
 
-### Individuals and Open-Source Projects
+Each use in this section is a permitted purpose, free of charge. Together
+they are the Community license. The Community license has no term: it lasts
+for as long as your use stays within this section.
 
-Personal use and open-source projects whose source code is publicly available under an OSI-approved license qualify for the Community License at no cost.
+### 7.1 Personal Uses
 
-### Non-Profit Organizations
+Personal use for research, experiment, and testing for the benefit of public
+knowledge, personal study, private entertainment, hobby projects, amateur
+pursuits, or religious observance, without any anticipated commercial
+application, is use for a permitted purpose. So is an individual's use to
+make their own personal documents, without any commercial application.
 
-Legally recognized non-profit organizations (including 501(c)(3) entities in the United States and equivalent status in other jurisdictions) qualify for the Community License regardless of operating budget.
+### 7.2 Education and Non-Profits
 
-### Small Businesses
+Use by any educational institution, or by any organization that the law
+where it is established recognizes as non-profit, is use for a permitted
+purpose if your company had less than 10,000,000 USD total revenue in the
+prior tax year, regardless of the source of funding or obligations resulting
+from the funding. If your company's revenue during a tax year reaches
+10,000,000 USD, this permission continues until 90 days after the end of
+that tax year.
 
-Companies and organizations whose total annual gross revenue did not exceed **1,000,000 USD** in the most recent 12-month fiscal year qualify for the Community License at no cost, including for commercial products and services.
+A government institution is not a non-profit for this section. Where it
+needs a license of its own for use in production, that is an Enterprise
+license (section 8.1), whatever its revenue. A public school, college or
+university is an educational institution, not a government institution.
 
-Organizations whose revenue crosses the 1,000,000 USD threshold have a **90-day grace period** following the close of their fiscal year to obtain a Professional or Enterprise license. During this grace period, continued use is permitted.
+### 7.3 Open-Source Projects
 
-### Mid-Size Businesses
+Developing, testing and distributing a project whose source code is publicly
+available under a license approved by the Open Source Initiative is use for
+a permitted purpose, and distributing such a project is not use in
+production. This section does not cover using such a project in production:
+that is permitted as any other use is, under the rest of section 7 or under
+a paid license (section 8).
 
-Companies and organizations whose total annual gross revenue exceeded **1,000,000 USD** but did not exceed **10,000,000 USD** in the most recent 12-month fiscal year must obtain a Professional License for each Production System in which they use the Software.
+### 7.4 Small Business
 
-### Larger Businesses
+Use of the software for the benefit of your company is use for a permitted
+purpose if your company had less than 1,000,000 USD total revenue in the
+prior tax year. If your company's revenue during a tax year reaches
+1,000,000 USD, this permission continues until 90 days after the end of that
+tax year. This section does not cover a government institution.
 
-Companies and organizations whose total annual gross revenue exceeded **10,000,000 USD** in the most recent 12-month fiscal year must obtain an Enterprise License for each Production System in which they use the Software.
+### 7.5 Use Outside Production
 
-Organizations whose revenue crosses the 10,000,000 USD threshold have a **90-day grace period** following the close of their fiscal year to obtain an Enterprise license. During this grace period, continued use under a Professional License is permitted. The licensee remains subject to the terms of their existing Professional License and does not gain Enterprise rights until an Enterprise License is obtained.
+Use of the software outside production is use for a permitted purpose,
+whatever your company's revenue.
 
-### Supporting Lpdf
+## 8. Paid Licenses
 
-Paid licenses directly fund the continued development, maintenance, and improvement of Lpdf. If your organization has grown beyond the Community threshold, purchasing a license is the most direct way to ensure Lpdf continues to exist and improve.
-
----
-
-## Unlicensed Use
-
-Use of the Software without a valid license key, including with an expired key or after the license under which a key was issued has ended ("Unlicensed Use"), is permitted in non-production environments by anyone, with no time limit, and in production environments by those who qualify for the Community License.
-
-Unlicensed Use is not a substitute for a Professional or Enterprise License. An organization that requires one for a Production System may not use the Software in that Production System without it, whether or not the attribution notice appears.
-
-Unlicensed Use is subject to the following restriction:
-
-**Attribution.** Each document rendered shall include the Lpdf attribution in the top-right corner. This notice may not be suppressed, removed, or obscured.
-
-This restriction is lifted upon obtaining a valid license key. Community keys are available at no cost at lpdf.io.
-
----
-
-## Terms for Every License
-
-These terms apply to all use of the Software: under the Community, Professional and Enterprise Licenses, and as Unlicensed Use. Where a permission elsewhere in this document is broader, these terms limit it.
-
-### Trademarks
-
-"Lpdf" and the Lpdf logo are trademarks of Codesense LLC and are not licensed under any part of this document. You may use the name only to state accurately that a product uses or works with Lpdf. A modified version of the Software may not be distributed under the name Lpdf, under a confusingly similar name, or with the Lpdf logo. This does not affect the attribution notice the Software places in rendered documents.
-
-### License Key Verification
-
-You may not remove, disable, bypass, or otherwise circumvent the license key verification in the Software or the attribution notice it produces, and you may not distribute a version of the Software in which either has been removed, disabled, bypassed, or circumvented. A modified version of the Software requires the same license as the original. Use of a version in which the license key verification or the attribution notice has been circumvented is not licensed under any tier.
-
-### Copies From Others
-
-A copy of the Software obtained from anyone other than Codesense LLC, modified or not, and whether provided free of charge or for a fee, conveys no rights beyond those of the Community License, and does not replace a Professional or Enterprise License where one is required. Copies that Codesense LLC publishes itself, including its packages on public package registries, are obtained from Codesense LLC. Professional and Enterprise rights are granted only by Codesense LLC, through a license purchased from it. No one who distributes a copy of the Software may represent that it carries any other rights. This does not limit the right of a Professional or Enterprise licensee to distribute the Software as a component of its licensed Production System.
-
-### Feedback
-
-Codesense LLC welcomes bug reports, suggestions, and other feedback about Lpdf, through its issue tracker, discussions, email, or any other channel. By giving feedback, you grant Codesense LLC a perpetual, irrevocable, worldwide, royalty-free right to use it for any purpose, including in any version of Lpdf under any license, without any obligation to you, including credit or compensation. Codesense LLC alone decides whether and how feedback is acted on. Codesense LLC does not accept code contributions except under a separate written agreement, and giving feedback does not make you a contributor to Lpdf or give you any rights in it.
-
----
-
-## Lpdf Community License
-
-*Applies to: individuals, open-source projects, non-profit organizations, and companies with annual gross revenue under 1,000,000 USD; and to any organization, whatever its revenue, for use in non-production environments.*
-
-Permission is hereby granted, free of charge, to any person or qualifying organization obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. Any redistribution of the Software must be made under the terms of this Community License and may not be sublicensed under different terms. This permission is subject to the Terms for Every License above.
-
-### License Key
-
-A license key issued under this license may be used by you, your employees, and contractors working on your behalf on your projects. You may not share, distribute, or otherwise make your license key available to individuals or organizations outside your own. Any person or organization outside your own that wishes to use Lpdf must obtain their own license key at lpdf.io.
-
-All modifications to the Software made by the licensee remain the intellectual property of the licensee. Codesense LLC claims no ownership over modifications.
-
-If your organization's annual gross revenue exceeds 1,000,000 USD, your rights under this Community License to use the Software in commercial Production Systems are automatically terminated upon expiration of the 90-day grace period described above, and you must obtain a Professional or Enterprise license for each such Production System. Use under this Community License by individuals, open-source projects, and non-profit organizations is not subject to revenue thresholds and is unaffected by this provision. Your rights under this Community License for use in non-production environments are also unaffected.
-
-### License Key Expiration
-
-This Community License runs for a term of one year, and license keys issued under it are valid until 7 days after the end of the term in which they are issued. The term may be renewed from the portal at no cost provided the licensee continues to qualify under this Community License; use in non-production environments always qualifies. After each renewal, new keys are generated from the portal and deployed in place of the previous ones. Use of an expired key is treated as Unlicensed Use — documents rendered without a valid key will include an attribution notice as described above.
-
-### Governing Law
-
-This license is governed by and construed in accordance with the laws of the State of Texas, United States, without regard to its conflict of law provisions.
-
-### Disclaimer of Warranty
-
-THE SOFTWARE IS PROVIDED "AS IS," WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL CODESENSE LLC OR ITS CONTRIBUTORS BE LIABLE FOR ANY CLAIM, DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. IN NO EVENT SHALL CODESENSE LLC'S TOTAL CUMULATIVE LIABILITY TO ANY PARTY EXCEED THE GREATER OF (A) THE FEES PAID BY THAT PARTY TO CODESENSE LLC IN THE TWELVE MONTHS PRECEDING THE CLAIM, OR (B) ONE HUNDRED US DOLLARS (USD 100).
-
----
-
-## Lpdf Professional License
-
-*Minimum required for companies and organizations with annual gross revenue exceeding 1,000,000 USD and not exceeding 10,000,000 USD.*
-
-### Conduct
-
-Licensees agree not to make false statements of fact about Lpdf, Codesense LLC, or its contributors that are intended to cause material harm to the reputation of the project or the company. This clause does not restrict good-faith criticism, bug reports, public discussion of software deficiencies, or reviews based on the licensee's genuine experience.
-
-License rights may not be rented, leased, or transferred to any third party. A license key issued under this license may be used by the licensee's employees and contractors working on the licensee's behalf; the licensee may not share or distribute a license key to individuals or organizations outside their own, who must obtain their own license key.
-
-### License Grant
-
-Subject to payment of the applicable license fee per Production System, Codesense LLC grants the licensee a non-exclusive, worldwide, royalty-free license to use the Software within a single licensed Production System:
-
-- Use, copy, modify, and integrate the Software into the licensed Production System
-- Deploy the Software across any number of servers, environments, and infrastructure serving that Production System
-- Distribute the Software as a component of the licensed Production System
-
-A separate license is required for each additional Production System in which the licensee uses the Software in a production environment.
-
-**Tier compliance.** Licensee is responsible for ensuring their use of the Software complies with the applicable license tier at all times. If the licensee's annual gross revenue crosses 10,000,000 USD, the licensee must obtain an Enterprise License for each affected Production System within 90 days of the close of the fiscal year in which the threshold was crossed. Use of a Professional License key while qualifying for the Enterprise tier is a material breach of this Agreement.
-
-### License Fees and Subscription
-
-A license fee is required per Production System for use of the Software in a production environment (as defined above). Use in non-production environments needs no paid license, at any revenue and for any length of time: it is covered by the Community License, or is Unlicensed Use if no valid license key is installed.
-
-Upon payment, the licensee receives a license for the term of the subscription, covering every version of Lpdf, and every update, new feature, and security patch, released while the subscription is active. The license does not continue after the subscription ends, and it grants no perpetual right to any version.
-
-License keys issued under this license are valid until 30 days after the end of the subscription term in which they are issued. The subscription renews automatically upon annual payment; after each renewal, new keys are generated from the portal and deployed in place of the previous ones. An expired key reverts to Unlicensed Use behavior — documents rendered without a valid key will include an attribution notice. A valid key is required to exercise the license grant in any production environment.
-
-**Active subscription required.** The license grant is contingent on an active subscription in good standing. A subscription renewed within 30 days after its term ends is treated as never having lapsed, including for use during those 30 days. Otherwise, once the subscription has expired or been cancelled, further use of the Software is Unlicensed Use, which does not permit use in a Production System that requires this license. Keys issued under the license may no longer be used, including keys that remain technically valid, and using one is a material breach of this Agreement. If a payment for the license is refunded in full or reversed through a chargeback, the license is treated as though that payment had never been made, and no key issued under the license since that payment authorizes use of the Software in any environment, production or non-production. If a chargeback is later reversed, this no longer applies. None of this prevents the licensee from obtaining a Community License where they qualify for one.
-
-### Support
-
-Professional License holders receive email support from Codesense LLC with a target response time of 3 business days for standard inquiries. Support terms are further detailed at lpdf.io/support.
-
-### Audit
-
-Codesense LLC may, upon 30 days' written notice and no more than once per calendar year, request a written certification from the licensee confirming their applicable license tier and annual gross revenue for the most recent fiscal year. The licensee agrees to provide such certification within 15 business days of the request.
-
-### Ownership and Modifications
-
-Codesense LLC retains all ownership, copyright, and intellectual property rights in the Software at all times. This license grants rights to use the Software; it does not transfer ownership of any kind.
-
-All modifications to the Software made by the licensee remain the intellectual property of the licensee. Codesense LLC claims no ownership over licensee modifications.
-
-### Copyright
-
-All copies, modifications, and distributions of the Software must retain the original copyright notice. Licensees may not remove, alter, or obscure any copyright, trademark, or attribution notices included in the Software.
-
-### Data and Privacy
-
-Codesense LLC does not collect, process, or retain any data that the licensee processes through the Software. All data processed by Lpdf remains solely within the licensee's infrastructure.
-
-### Export Compliance
-
-The Software may be subject to export control laws and regulations, including the U.S. Export Administration Regulations (EAR) and sanctions programs administered by OFAC. The licensee is solely responsible for complying with all applicable export control and sanctions laws in connection with the licensee's use of the Software.
-
-### Disclaimer of Warranty
-
-THIS SOFTWARE IS PROVIDED "AS IS," WITHOUT A WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL CODESENSE LLC OR ITS CONTRIBUTORS BE LIABLE FOR ANY CLAIM, DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. IN NO EVENT SHALL CODESENSE LLC'S TOTAL CUMULATIVE LIABILITY TO ANY PARTY EXCEED THE GREATER OF (A) THE FEES PAID BY THAT PARTY TO CODESENSE LLC IN THE TWELVE MONTHS PRECEDING THE CLAIM, OR (B) ONE HUNDRED US DOLLARS (USD 100).
-
-### Governing Law and Dispute Resolution
-
-This license is governed by and construed in accordance with the laws of the State of Texas, United States, without regard to its conflict of law provisions.
-
-Any dispute arising out of or relating to this license or the Software shall be resolved by binding arbitration administered by the American Arbitration Association under its Commercial Arbitration Rules. The arbitration shall take place in Plano, Texas. Judgment on the award rendered by the arbitrator may be entered in any court of competent jurisdiction.
-
-Notwithstanding the foregoing, either party may seek injunctive or other equitable relief in any court of competent jurisdiction to prevent the actual or threatened infringement, misappropriation, or violation of a party's intellectual property rights.
-
----
-
-## Lpdf Enterprise License
-
-*Required for companies and organizations with annual gross revenue exceeding 10,000,000 USD. Available to any organization that prefers Enterprise license terms.*
-
-### Conduct
-
-Licensees agree not to make false statements of fact about Lpdf, Codesense LLC, or its contributors that are intended to cause material harm to the reputation of the project or the company. This clause does not restrict good-faith criticism, bug reports, public discussion of software deficiencies, or reviews based on the licensee's genuine experience.
-
-License rights may not be rented, leased, or transferred to any third party. A license key issued under this license may be used by the licensee's employees, contractors, and personnel of Controlled Entities (as defined in the License Grant below) working on Production Systems licensed by the licensee. The licensee may not share or distribute a license key for use in Production Systems not licensed by the licensee; any Production System operated independently by a Controlled Entity requires its own license obtained by that entity.
-
-### License Grant
-
-Subject to payment of the applicable license fee per Production System, Codesense LLC grants the licensee a non-exclusive, worldwide, royalty-free license for an unlimited number of developers within the licensee's organization to use the Software within a single licensed Production System:
-
-- Use, copy, modify, and integrate the Software into the licensed Production System
-- Deploy the Software across any number of servers, environments, and infrastructure serving that Production System
-- Distribute the Software as a component of the licensed Production System
-
-A separate license is required for each additional Production System in which the licensee uses the Software in a production environment.
-
-**Controlled Entities.** "Controlled Entities" means wholly owned subsidiaries and entities in which the licensee holds more than 50% ownership or voting control. Personnel of Controlled Entities may use license keys issued under this license solely for Production Systems licensed by the licensee. This does not extend the license to Production Systems operated independently by a Controlled Entity; each such Production System requires its own license obtained by the Controlled Entity at the tier applicable to that entity's annual gross revenue.
-
-**Tier compliance.** Licensee is responsible for ensuring their use of the Software complies with the applicable license tier at all times. Each Controlled Entity using the Software must qualify for the tier under which they operate. If a Controlled Entity's annual gross revenue would independently qualify that entity for a different tier, that entity must obtain its own license at the applicable tier for any Production System it independently operates.
-
-### License Fees and Subscription
-
-A license fee is required per Production System for use of the Software in a production environment (as defined above). Use in non-production environments needs no paid license, at any revenue and for any length of time: it is covered by the Community License, or is Unlicensed Use if no valid license key is installed.
-
-Upon payment, the licensee receives a license for the term of the subscription, covering every version of Lpdf, and every update, new feature, and security patch, released while the subscription is active. The license does not continue after the subscription ends, and it grants no perpetual right to any version, whatever keys remain technically valid.
-
-**License keys.** License keys issued under this license are locked to the major version of Lpdf current at the time of generation and carry no date expiry. While the subscription is active and in good standing, the licensee may generate new keys for the current major version from the portal at any time. When a new major version of Lpdf is released, a new key must be generated from the portal to use that version; keys generated for a prior major version continue to function with that version only. The right to generate new keys requires an active subscription; key generation rights terminate upon subscription lapse.
-
-**Active subscription required.** The license grant is contingent on an active subscription in good standing. A subscription renewed within 60 days after its term ends is treated as never having lapsed, including for use during those 60 days. Otherwise, once the subscription has expired or been cancelled, further use of the Software is Unlicensed Use, which does not permit use in a Production System that requires this license. Keys issued under the license may no longer be used, including keys that carry no date expiry and remain technically valid, and using one is a material breach of this Agreement. If a payment for the license is refunded in full or reversed through a chargeback, the license is treated as though that payment had never been made, and no key issued under the license since that payment — including keys that carry no date expiry — authorizes use of the Software in any environment, production or non-production. If a chargeback is later reversed, this no longer applies. None of this prevents the licensee from obtaining a Community License where they qualify for one.
-
-### Support
-
-Enterprise License holders receive priority support from Codesense LLC. Supported response times and escalation procedures are defined at lpdf.io/support. Custom SLA terms may be negotiated as part of a Master Service Agreement.
-
-### Contract
-
-Enterprise licensees may request a Master Service Agreement (MSA) in place of the standard terms of this license. To initiate an MSA request, contact license@lpdf.io. The standard terms govern until a fully executed MSA is in place. Invoice billing is available upon request.
-
-### Audit
-
-Codesense LLC may, upon 30 days' written notice and no more than once per calendar year, request a written certification from the licensee confirming their applicable license tier and annual gross revenue for the most recent fiscal year, and may request a list of Controlled Entities whose personnel have been granted access to the licensee's license keys. The licensee agrees to provide such certification within 15 business days of the request. For Enterprise licensees under an MSA, audit rights may be further defined therein.
-
-### Ownership and Modifications
-
-Codesense LLC retains all ownership, copyright, and intellectual property rights in the Software at all times. This license grants rights to use the Software; it does not transfer ownership of any kind.
-
-All modifications to the Software made by the licensee remain the intellectual property of the licensee. Codesense LLC claims no ownership over licensee modifications.
-
-### Copyright
-
-All copies, modifications, and distributions of the Software must retain the original copyright notice. Licensees may not remove, alter, or obscure any copyright, trademark, or attribution notices included in the Software.
-
-### Data and Privacy
-
-Codesense LLC does not collect, process, or retain any data that the licensee processes through the Software. All data processed by Lpdf remains solely within the licensee's infrastructure.
-
-### Export Compliance
-
-The Software may be subject to export control laws and regulations, including the U.S. Export Administration Regulations (EAR) and sanctions programs administered by OFAC. The licensee is solely responsible for complying with all applicable export control and sanctions laws in connection with the licensee's use of the Software.
-
-### Disclaimer of Warranty
-
-THIS SOFTWARE IS PROVIDED "AS IS," WITHOUT A WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL CODESENSE LLC OR ITS CONTRIBUTORS BE LIABLE FOR ANY CLAIM, DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. IN NO EVENT SHALL CODESENSE LLC'S TOTAL CUMULATIVE LIABILITY TO ANY PARTY EXCEED THE GREATER OF (A) THE FEES PAID BY THAT PARTY TO CODESENSE LLC IN THE TWELVE MONTHS PRECEDING THE CLAIM, OR (B) ONE HUNDRED US DOLLARS (USD 100).
-
-### Governing Law and Dispute Resolution
-
-This license is governed by and construed in accordance with the laws of the State of Texas, United States, without regard to its conflict of law provisions.
-
-Any dispute arising out of or relating to this license or the Software shall be resolved by binding arbitration administered by the American Arbitration Association under its Commercial Arbitration Rules. The arbitration shall take place in Plano, Texas. Judgment on the award rendered by the arbitrator may be entered in any court of competent jurisdiction.
-
-Notwithstanding the foregoing, either party may seek injunctive or other equitable relief in any court of competent jurisdiction to prevent the actual or threatened infringement, misappropriation, or violation of a party's intellectual property rights.
-
----
-
-Licenses are purchased, renewed and managed, and license keys issued, through the Codesense portal at my.codesense.dev, under its Terms of Service and Refund Policy.
-
-For license purchases and inquiries: license@lpdf.io
-
-Support: lpdf.io/support
+### 8.1 Tiers
+
+Any use that section 7 does not cover is a permitted purpose only under a
+paid license that the licensor issues, and only for the legal entities that
+license covers:
+
+- **Professional**, if your company's total revenue in the prior tax year
+  was at least 1,000,000 USD and not more than 10,000,000 USD, and you are
+  not a government institution.
+- **Enterprise**, if your company's total revenue in the prior tax year was
+  more than 10,000,000 USD, or if you are a government institution. Any
+  company may choose Enterprise in place of Professional.
+
+The fee and the term of a paid license are those of the order or agreement
+under which the licensor issues it.
+
+### 8.2 What a Paid License Covers
+
+A Professional license covers the one legal entity that holds it. Each other
+legal entity in your company that uses the software needs its own license,
+or your company can hold one Enterprise license that covers them. An
+Enterprise license covers the legal entities named in its agreement, and
+where that agreement differs from these terms, the agreement governs.
+Section 10 adds to what a license covers: the users of your products, and
+a contractor's work on software you commission.
+
+### 8.3 Revenue Changes
+
+If your company's revenue during a tax year moves it into a higher tier,
+your license continues until 90 days after the end of that tax year. By then
+you must hold a license of the higher tier.
+
+If your company changes during a tax year, for example when another
+organization comes to control it, and that takes it past a limit in section
+7 or into a higher tier, the permission or license you had continues until
+90 days after the end of your tax year in which the change happens.
+
+### 8.4 Subscription
+
+A paid license lasts while its subscription is paid. A subscription renewed
+within 30 days after its term ends, or 60 days for an Enterprise license, is
+treated as never having lapsed. If a payment is refunded in full or
+reversed, the license is treated as though that payment had never been made.
+If a reversed payment is later restored, the license is treated as though it
+had never been reversed.
+
+### 8.5 Orders and the Portal
+
+Paid licenses are bought, renewed and managed through the licensor's portal
+at my.codesense.dev, under its Terms of Service and Refund Policy. Where
+those differ from these terms on what you may do with the software, these
+terms govern. A written agreement signed by the licensor governs over both.
+
+## 9. Revenue Confirmation
+
+This section applies to everyone who uses the software in production, under
+the Community license or a paid license.
+
+Once a calendar year, the licensor may ask you in writing to confirm which
+license you use the software under and your company's total revenue in the
+prior tax year. You must answer accurately, in writing, within 30 days.
+
+If you needed a paid license, or one of a higher tier, for any period in
+which you did not hold it, you owe the licensor the fee for that period, or
+the difference in fees, at the licensor's prices in effect during that
+period. Section 20 (Violations) applies as well.
+
+## 10. Users of Your Products
+
+While your own use of the software in a product of yours is licensed under
+these terms, your licenses cover the users of that product. Anyone who uses
+it, whether you run it for them or they install it themselves, needs no
+license of their own for that use.
+
+This does not extend to software that others build. If your product lets
+others build their own software with the software, such as a library,
+framework or development tool, each of them needs a license of their own for
+their software. Designing templates or documents in your product is not
+building software. Software a client commissions from you, for its own use
+or to provide to its own customers, is the client's product, whoever owns
+its code and whoever runs it, and the client's licenses cover your work on
+it, running it for the client included, as though the client did that work
+itself. Software that several of your clients use is your own product, from
+when the second one starts to use it.
+
+Nor does it extend to an open-source project you publish (section 7.3),
+whatever your own licenses. A copy of it that others run themselves is not
+your product, and each of them needs a license of their own to run it in
+production, unless the copy comes to them inside another's product, which
+that product's licenses cover. A project you run for others yourself is
+your product, as any other is.
+
+Nor does it extend to the other legal entities in your company. Each of them
+that uses the software directly, or uses a product of another legal entity
+in your company that includes the software, needs a license that covers it
+(section 8.2).
+
+When your use of the software in a product stops being licensed, copies of
+that product that you distributed while it was licensed stay covered for
+their users, with the version of the software those copies include. A
+license key in those copies still stops working when section 13.3 says, and
+from then on the software places the attribution in the documents those
+copies render. Distributing new copies or updates of the product, and your
+own use of the software in production, need a license in effect at the
+time.
+
+## 11. Noncompete
+
+No purpose is a permitted purpose, under any license, if it involves
+providing to anyone outside your company any product that competes with the
+software, unless a separate written agreement with the licensor allows it.
+To ask for one, write to license@lpdf.io. Software a client commissions from
+you counts as the client's own for this section (section 10).
+
+## 12. Competition
+
+A product competes with the software if either of these is true:
+
+- you market it as a substitute for the functionality or value of the
+  software; or
+- its main function is to produce documents from document definitions
+  (markup or code that describes a document's content and layout) that come
+  from its users, or from templates and data that both come from them, as a
+  document-generation service or API does.
+
+A product may compete regardless of how it is designed or deployed. For
+example, a product may compete even if it provides its functionality via any
+kind of interface (including services, libraries or plug-ins), even if it is
+ported to a different platform or programming language, and even if it is
+provided free of charge.
+
+A product in which producing documents is one part of a larger function,
+such as invoicing, accounting, resource-planning or analytics software, does
+not compete with the software, even if its users design their own documents.
+A reporting tool whose main function is producing documents from templates
+and data that both come from its users is not such a product. A library,
+framework or plug-in that leaves each of its users to hold their own
+license for the software competes only if you market it as a substitute for
+the software, whatever its main function. A product you market as a
+substitute for the software competes in every case.
+
+## 13. License Keys and Attribution
+
+### 13.1 License Keys
+
+The licensor issues license keys through its portal at my.codesense.dev:
+free of charge under the Community license, and under each paid license.
+
+You may use a license key only for uses your licenses cover, including
+inside your own products. You may not give a license key to others for any
+other use.
+
+You may not remove, disable, bypass, or otherwise get around the license key
+check in the software, and you may not distribute a version of the software
+in which it has been removed, disabled or bypassed.
+
+### 13.2 Attribution
+
+Without a valid license key, the software places the Lpdf attribution in
+every document it renders. A valid license key removes it. The attribution
+is not a license: a use that needs a paid license needs it whether or not
+the attribution appears.
+
+You may not alter, remove or hide the licensor's copyright and license
+notices in the software, or the attribution the software places in documents
+it renders without a valid license key. A version of the software changed to
+get around the license key check or the attribution is not licensed for any
+use.
+
+### 13.3 How Long a License Key Works
+
+- **Community:** keys are issued for a term of one year and work until 7
+  days after it ends. You may generate new keys free of charge for as long
+  as you qualify under section 7, the grace periods of section 8.3
+  included.
+- **Professional:** keys work until 30 days after the end of the
+  subscription term in which they were issued.
+- **Enterprise:** keys work with the major version of the software that was
+  current when they were generated, and carry no date. You may generate new
+  keys while the subscription is paid.
+
+A major version is every release that shares the first number of the
+software's version, and releases numbered 0.x belong to major version 1. The
+licensor's release notes say when a new major version begins.
+
+The same limits apply to a key inside copies of your product, even while
+your license continues: once the key stops working, those copies render
+with the attribution until they get a new key.
+
+A key that still works after the license under which it was issued has ended
+authorizes nothing, except in copies that section 10 keeps covered. Using
+such a key is use your licenses do not cover, which section 20 lets you
+correct; it is not getting around the license key check or the
+attribution.
+
+## 14. Your Documents
+
+The documents you render with the software are not the software. The
+licensor claims no rights in them, or in the templates and data you render
+them from. Section 13.2 still applies to the attribution in a document
+rendered without a valid license key.
+
+## 15. Trademarks
+
+"Lpdf" and the Lpdf logo are trademarks of the licensor and are not licensed
+under these terms. You may use the name only to state accurately that a
+product uses or works with Lpdf. A changed version of the software may not
+be distributed under the name Lpdf, under a confusingly similar name, or
+with the Lpdf logo. This does not affect the attribution the software places
+in documents.
+
+## 16. Feedback
+
+If you give the licensor bug reports, suggestions or other feedback about
+the software, the licensor may use it for any purpose, in any version of the
+software under any license, without any obligation to you. Giving feedback
+does not make you a contributor or give you any rights in the software. The
+licensor does not accept code contributions except under a separate written
+agreement.
+
+## 17. Fair Use
+
+You may have "fair use" rights for the software under the law. These terms
+do not limit them.
+
+## 18. No Other Rights
+
+These terms do not allow you to sublicense or transfer any of your licenses
+to anyone else, or prevent the licensor from granting licenses to anyone
+else. These terms do not imply any other licenses. Only the licensor issues
+paid licenses: a copy of the software from anyone else conveys only the
+rights in these terms.
+
+## 19. Patent Defense
+
+If you make any written claim that the software infringes or contributes to
+infringement of any patent, your patent license for the software granted
+under these terms ends immediately. If your company makes such a claim, your
+patent license ends immediately for work on behalf of your company.
+
+## 20. Violations
+
+The first time you are notified in writing that you have violated any of
+these terms, or done anything with the software not covered by your
+licenses, your licenses can nonetheless continue if you come into full
+compliance with these terms, and take practical steps to correct past
+violations, within 32 days of receiving notice. Correcting a use that needed
+a paid license includes paying the fee for the time you used the software
+without one, as section 9 sets it. Otherwise, all your licenses end
+immediately.
+
+There is no such period for getting around the license key check or the
+attribution (sections 13.1 and 13.2). For that, all your licenses end
+immediately.
+
+When your licenses end, you must stop using and distributing the software,
+except as section 10 allows for copies of your product already distributed.
+
+## 21. No Liability
+
+***As far as the law allows, the software comes as is, without any warranty
+or condition, express or implied, including any warranty of merchantability,
+fitness for a particular purpose, or noninfringement, and the licensor will
+not be liable to you for any damages arising out of these terms or the use
+or nature of the software, under any kind of legal claim.***
+
+***Where the law does not allow the licensor to exclude its liability in
+full, its total liability to you for all claims together will not exceed the
+greater of (a) the fees you paid the licensor for the software in the twelve
+months before the claim arose, and (b) 100 USD.***
+
+## 22. Export
+
+The software includes encryption, and may be subject to export control and
+sanctions laws, including those of the United States. You are responsible
+for complying with those laws in your use and distribution of the software,
+and these terms give you no license to use or distribute it where those laws
+forbid it.
+
+## 23. Versions of These Terms
+
+The licensor may publish new versions of these terms, each with the date it
+takes effect under its title, and each at its own URL, which stays
+published. Each release of the software comes with the version of these
+terms that is in effect when it is released. When you renew a paid license,
+or generate a license key, after a new version takes effect, your licenses
+are under the new version from then on.
+
+## 24. Governing Law and Disputes
+
+These terms are governed by the laws of the State of Texas, United States,
+without regard to its conflict of law provisions. The United Nations
+Convention on Contracts for the International Sale of Goods does not apply.
+
+Any dispute arising out of or relating to these terms or the software shall
+be resolved by binding arbitration administered by the American Arbitration
+Association under its Commercial Arbitration Rules, in Plano, Texas, with
+two exceptions:
+
+- Either party may instead bring a claim for infringement of its
+  intellectual property rights, or for fees owed under these terms, in the
+  state or federal courts that serve Collin County, Texas, and both parties
+  accept the jurisdiction of those courts for such a claim.
+- Either party may seek injunctive or other equitable relief in any court of
+  competent jurisdiction to prevent the infringement of its intellectual
+  property rights.
+
+If you are a consumer, this section does not take away any right that the
+law where you live gives you and does not allow you to give up.
+
+## 25. General
+
+If any part of these terms cannot be enforced, that part applies as far as
+the law allows, and the rest of these terms stays in effect.
+
+The licensor may assign these terms and its rights under them. They bind and
+benefit the licensor's successors and assigns.
+
+If the licensor does not enforce a term, or enforces it late, it has not
+given that term up.
+
+An arrangement made mainly to avoid needing a license, or a license of a
+higher tier, does not change who needs one.
+
+## 26. Definitions
+
+The **licensor** is Codesense LLC, and its successors and assigns.
+
+The **software** is Lpdf: the engine, and each SDK, tool, extension and
+other work that the licensor makes available under these terms, in source or
+built form.
+
+A **product** can be a good or service, or a combination of them.
+
+**You** refers to the individual or entity agreeing to these terms.
+
+**Your company** is the legal entity, sole proprietorship, or other kind of
+organization that you work for in your use of the software, plus all
+organizations that have control over, are under the control of, or are
+under common control with that organization. **Control** means ownership
+of substantially all the assets of an entity, or the power to direct its
+management and policies by vote, contract, or otherwise. Control can be
+direct or indirect. If you are an organization, your company includes you.
+A client of yours is not an organization you work for.
+
+**Total revenue** is all the revenue of your company from every source,
+before any deductions, for all the organizations that make it up taken
+together. For an educational institution or a non-profit, it includes
+grants, donations and public funding. For a public school, college or
+university, only its own revenue counts, not that of the government that
+controls it. Revenue in another currency is converted to USD at the exchange
+rate on the last day of the tax year. If your company has not yet completed
+a tax year, its revenue since it was established counts as its total revenue
+in the prior tax year.
+
+An **educational institution** is a school, college or university that the
+law where it is established recognizes as one.
+
+A **government institution** is a national, regional or local government, or
+an agency, department or other body of one, other than a public school,
+college or university.
+
+**Production** means any environment in which the software processes real
+user data or supports live business operations, including a staging
+environment that end users can reach. Providing a product that includes the
+software to others, whether you run it for them or they install it
+themselves, is use in production by you, except as section 7.3 says for
+open-source projects. Development, testing, continuous integration and
+evaluation are outside production, and so are classes, coursework and
+academic research.
+
+**Your licenses** are all the licenses granted to you for the software under
+these terms.
+
+**Use** means anything you do with the software requiring one of your
+licenses.
