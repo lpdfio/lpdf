@@ -61,7 +61,8 @@ Each time:
    `sips -s format png invoice.pdf --out page.png` or
    `qlmanage -t -s 1000 -o . invoice.pdf`, both of the first page only.
    Where `@lpdfio/lpdf` is installed, this splits a PDF into a file a page,
-   `page-1.pdf` and on, for those two:
+   `page-1.pdf` and on, for those two. Run it in the project's folder, where
+   `node_modules` has the package:
 
    ```sh
    node -e "const {PdfEngine}=require('@lpdfio/lpdf'),fs=require('fs');new PdfEngine().splitEvery({name:'r.pdf',pdf:fs.readFileSync('report.pdf')},1).then(p=>p.forEach((b,i)=>fs.writeFileSync('page-'+(i+1)+'.pdf',b)))"
@@ -96,9 +97,9 @@ on its own. Inside it:
 
 - `<column>` puts its children one under the other, `<row>` side by side
   (wrapping when they run out of width), `<grid cols="3">` in equal columns,
-  and `<frame>` holds one child. These boxes take `gap`, `padding`,
-  `background`, `border`, `radius`, `width`, `height`, `align` and
-  `justify`.
+  and `<frame>` holds one child, which it centres. These boxes take
+  `padding`, `background`, `border`, `radius`, `width` and `height`, and
+  all but `<frame>` take `gap`, `align` and `justify`.
 - `<table cols="3fr 1fr 100pt">` holds `<thead>` and `<tr>` rows of `<td>`
   cells. A long table splits between rows and repeats its header.
 - `<text>` is a paragraph, with `<span>` for runs in it (`bold`, `color`,
@@ -133,6 +134,34 @@ file, declared once per face: `<font name="brand" src="fonts/Brand.ttf"/>`,
 `<font name="brand-bold" src="fonts/Brand-Bold.ttf"/>`. A text names it with
 `font="brand"`; `bold="true"` picks the bold face of a built-in font only.
 Asset names are lowercase letters, digits and `-`, starting with a letter.
+The built-in fonts draw Western European text only (Windows-1252): Polish,
+Czech, Greek or Cyrillic letters come out as `?`, so embed a font for them.
+Take a font whose license lets the app ship it, such as one from Google
+Fonts (Noto, Inter, Roboto) or DejaVu, and put its files in the project.
+Never copy one from the system's fonts folder: its license rarely lets an
+app ship it.
+
+**Before you write**, the guesses the engine refuses most:
+
+- `<document>` takes `font` but not `font-size` or `color`, and `<layout>`
+  takes `margin` only (36pt by default; on `<document>` or `<section>` it
+  is an error). Put `font-size` and `color` on a `<column>`, whose texts
+  take them, or on each `<text>`.
+- A box's `width` is a length, a slot (`xs` to `xxl`) or `fill`: no `%` and
+  no `fr`, which are for a table's `cols`. A `<column>` with no `width` in
+  a `<row>` can come out narrower than a `<row>` inside it, which then
+  wraps: give it a `width`.
+- `align` on a `<text>` is `left`, `center`, `right` or `justify`; on a
+  `<row>` or a `<column>` it is `start`, `center`, `end` or `stretch`.
+- A `border` goes all round a box: there is no `border-bottom` or
+  `border-top`. For lines between a table's rows, `row-border` and
+  `head-border` on the `<table>`; for a line under a block, a `<divider>`.
+- A `<text>` has no `padding`, `background` or `border`: put it in a
+  `<column>` that has them.
+- A `<span>` takes no `data-` attribute. For a value from data inside a
+  sentence, write a `<row gap="0">` of texts, the value's with
+  `data-value`, and the spaces around it as `&#160;`: a plain space at the
+  start or end of a text is dropped.
 
 **Data.** A template reads its values from the data passed to the render:
 `data-value="customer.name"` replaces a text's words, `data-source="items"`
@@ -211,8 +240,9 @@ A whole invoice template:
   the blocks from the top: a `row` for what sits side by side, a `column`
   for what stacks, a `table` for rows and columns of values, regions for
   what repeats on every page. Take the colours into `<tokens>`, and use a
-  built-in font unless the developer has the font file. Values that change
-  from one document to the next become `data-value`s, with sample data.
+  built-in font unless the developer has the font file or the text has
+  letters a built-in font lacks (*Fonts*). Values that change from one
+  document to the next become `data-value`s, with sample data.
 - **From HTML and CSS** (Razor, Twig, Jinja, Handlebars and the like):
 
   | Template | Lpdf |
@@ -338,34 +368,20 @@ on GitHub, behind the "files" links.
 
 ## Rules
 
+The rest of what the engine refuses, beside *Before you write*:
+
 - A section holds any number of `<layer>`s and at most one `<layout>` or
   one `<markdown>`, painted in the order written. A second `<layout>`, or a
   `<layout>` with a `<markdown>`, is an error.
 - `<layer>` cannot nest, and holds shapes, `text-at`, `img-at` and
   `barcode-at` only: a `<text>`, `<img>` or `<barcode>` in a layer is an
   error.
-- `margin` is an attribute of `<layout>` (36pt by default). On `<document>`
-  or `<section>` it is an error.
-- `<document>` takes `font` but not `font-size` or `color`, and `<layout>`
-  takes `margin` only. Put `font-size` and `color` on a `<column>`, whose
-  texts take them, or on each `<text>`.
-- A box's `width` is a length, a slot (`xs` to `xxl`) or `fill`: no `%` and
-  no `fr`, which are for a table's `cols`. A `<column>` with no `width` in
-  a `<row>` can come out narrower than a `<row>` inside it, which then
-  wraps: give it a `width`.
-- `align` on a `<text>` is `left`, `center`, `right` or `justify`; on a
-  `<row>` or a `<column>` it is `start`, `center`, `end` or `stretch`.
-- A `<text>` has no `padding`, `background` or `border`: put it in a
-  `<column>` that has them.
-- A `<span>` takes no `data-` attribute. For a value from data inside a
-  sentence, write a `<row gap="0">` of texts, the value's with
-  `data-value`, and the spaces around it as `&#160;`: a plain space at the
-  start or end of a text is dropped.
 - Regions on one edge stack in the order written, and `pin` chooses the edge
   wherever the region is written.
 - `<region>` is only valid as a direct child of `<layout>`, not inside
   layout containers.
-- `<frame>` accepts exactly one child.
+- `<frame>` accepts exactly one child, and takes no `gap`, `align` or
+  `justify`.
 - A layer element takes `anchor`, or both `x` and `y`. `width` and `height`
   replace `w` and `h`, and a circle or ellipse is placed by its box (no
   `cx`, `cy`). A barcode has no `size`.
