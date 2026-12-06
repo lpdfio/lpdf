@@ -57,9 +57,11 @@ Each time:
    (*Where to look*).
 3. After each render, look at every page of the PDF, and of the original
    when there is one, and check it against what was asked: text that runs
-   over or is cut, labels shortened to `…`, page breaks, alignment,
-   spacing, fonts, anything missing. A fix moves what comes after it, so
-   look at every page again, not only the one you fixed. If your file
+   over or is cut, a word or a number broken inside it (`Consulta` over
+   `tion`: its column is too narrow), labels shortened to `…`, page
+   breaks, alignment, spacing, fonts, anything missing. A fix moves what
+   comes after it, so look at every page again, not only the one you
+   fixed. If your file
    tool reads PDFs, read the whole file
    (a page range can need poppler). Otherwise make pictures of the pages:
    `pdftoppm -png -r 80 invoice.pdf page` with poppler; on macOS,
@@ -74,8 +76,10 @@ Each time:
    ```
 
    Only when none of these works, say so and ask the developer to look.
-4. Tell the developer what changed. They can open the PDF, or watch the
-   XML in the VS Code extension's live preview.
+4. After the last change, render once more and look at it: the PDF beside
+   the XML is then the one you checked. Tell the developer what changed.
+   They can open the PDF, or watch the XML in the VS Code extension's live
+   preview.
 5. Wire it into the app (*In the app*).
 
 ## The document in a page
@@ -105,9 +109,10 @@ on its own. Inside it:
   and `<frame>` holds one child, which it centres. These boxes take
   `padding`, `background`, `border`, `radius`, `width` and `height`, all
   but `<frame>` take `gap`, and `<column>` and `<row>` take `align` and
-  `justify`. A box narrower than the column it is in sits at its left: to
-  put it at the right, such as an invoice's totals, wrap it in
-  `<row justify="end">`.
+  `justify`. A box narrower than the column it is in sits at its left,
+  but a `<frame>` with a `width` sits centred, whatever the column's
+  `align`. To put either at the left or the right, such as a logo tile or
+  an invoice's totals, wrap it in a `<row>` or a `<row justify="end">`.
 - `<table cols="3fr 1fr 100pt">` holds `<thead>` and `<tr>` rows of `<td>`
   cells. A long table splits between rows and repeats its header.
 - `<text>` is a paragraph, with `<span>` for runs in it (`bold`, `color`,
@@ -255,6 +260,33 @@ A whole invoice template:
   built-in font unless the developer has the font file or the text has
   letters a built-in font lacks (*Fonts*). Values that change from one
   document to the next become `data-value`s, with sample data.
+- **Bands that reach the page edges**, such as a coloured header and a
+  notes and total strip: put `margin="0"` on the `<layout>`, give each
+  band its `background` and a `padding` as wide as the margin was, and the
+  rest a `padding` of its own. A band then grows with what is in it. A
+  rect on a `<layer>` keeps the size it is given, so the flow's text runs
+  past its edge or leaves a gap. With no margin, a second page starts at
+  the very edge: where the document can run on, keep the margin, draw the
+  band on a layer of the first page, and give the header's box in the flow
+  the band's height less the margin.
+
+  ```xml
+  <layout margin="0">
+      <column height="full" justify="between">
+          <column gap="l">
+              <row background="primary" padding="36pt" justify="between">
+                  <text font-size="xxl" color="surface">Invoice</text>
+                  <text color="surface" data-value="seller.name">Northstar</text>
+              </row>
+              <column padding="0 36pt" gap="m"><text>Bill to</text></column>
+          </column>
+          <row align="stretch">
+              <column width="fill" background="accent" padding="24pt 24pt 24pt 36pt"><text>Notes</text></column>
+              <column width="230pt" background="primary" padding="24pt 36pt 24pt 24pt"><text align="right" color="surface" data-value="total">$9,342.00</text></column>
+          </row>
+      </column>
+  </layout>
+  ```
 - **From HTML and CSS** (Razor, Twig, Jinja, Handlebars and the like):
 
   | Template | Lpdf |

@@ -95,7 +95,7 @@ Children fill equal columns left to right, then start a new row; a row never spl
 
 ## `<frame>` — centered single-child wrapper
 
-Wraps exactly one child and centers it. No `gap` attribute (centering is automatic).
+Wraps exactly one child and centers it. No `gap` attribute (centering is automatic). A frame with a `width` in a `<column>` sits centred itself, whatever the column's `align`; in a `<row>` it sits where the row puts it, so a logo tile at the left is `<row><frame width="56pt" height="56pt">…</frame></row>`, and at the right `<row justify="end">`.
 
 ```xml
 <frame padding="m" background="surface" radius="m" width="200pt">
