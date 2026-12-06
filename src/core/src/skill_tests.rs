@@ -1,8 +1,9 @@
 //! The XML of the agent skill, `skills/lpdf/`, rendered with this engine: an example the skill teaches that the engine
 //! refuses would teach an agent the wrong thing. Each XML fence of `SKILL.md` and of `references/` is wrapped in a whole
-//! document by its first element, as the docs' check wraps theirs (`docs-site/scripts/lib/doc-xml.mjs` in pages), and
-//! rendered with placeholder files under the names it declares. `skills/lpdf/examples/` holds copies of `examples/`,
-//! which `scripts/sync-examples.mjs --check --only skill` keeps the same.
+//! document by its first element, as the docs' check wraps theirs (`docs-site/scripts/lib/doc-xml.mjs` in pages), with a
+//! leading `<assets>` or `<tokens>` put before the document, and each document of `examples/` is rendered with the
+//! JSON of the same name. All render with placeholder files under the names they declare. `skills/lpdf/examples/` holds
+//! copies of `examples/`, which `scripts/sync-examples.mjs --check --only skill` keeps the same.
 
 use std::path::{Path, PathBuf};
 
@@ -69,17 +70,43 @@ fn first_element(xml: &str) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
-/// The snippet as a whole document, or the reason it is not one to render.
+/// The `<name>` block `xml` starts with, comments before it included, and the text after it.
+fn leading_block<'a>(xml: &'a str, name: &str) -> Option<(&'a str, &'a str)> {
+    if first_element(xml).as_deref() != Some(name) {
+        return None;
+    }
+    let open = xml.find(&format!("<{name}"))?;
+    let open_end = open + xml[open..].find('>')? + 1;
+    let end = if xml[..open_end].ends_with("/>") {
+        open_end
+    } else {
+        let close = format!("</{name}>");
+        open_end + xml[open_end..].find(&close)? + close.len()
+    };
+    Some((&xml[..end], &xml[end..]))
+}
+
+/// The snippet as a whole document, or the reason it is not one to render. An `<assets>` or `<tokens>` it starts with
+/// goes before the document, and the rest is wrapped by its first element; with no rest, the page holds one text.
 fn wrap(xml: &str) -> Result<String, &'static str> {
-    let first = first_element(xml).ok_or("not XML")?;
     if xml.contains('…') {
         return Err("has an ellipsis");
     }
-    if first == "assets" || first == "tokens" {
-        return Err("starts with assets or tokens");
+    let mut head = String::new();
+    let mut rest = xml;
+    for name in ["assets", "tokens"] {
+        if let Some((block, after)) = leading_block(rest, name) {
+            head.push_str(block.trim());
+            rest = after;
+        }
+    }
+    let rest = if head.is_empty() || first_element(rest).is_some() { rest.trim() } else { "<text>Example</text>" };
+    let first = first_element(rest).ok_or("not XML")?;
+    if !head.is_empty() && matches!(first.as_str(), "lpdf" | "document") {
+        return Err("has assets or tokens before a document");
     }
     let mut level = first.as_str();
-    let mut body = xml.to_string();
+    let mut body = rest.to_string();
     if LAYER_CONTENT.contains(&level) {
         body = format!("<layer>{body}</layer>");
         level = "layer";
@@ -96,10 +123,33 @@ fn wrap(xml: &str) -> Result<String, &'static str> {
         level = "document";
     }
     if level == "document" {
-        let images: String = PLACEHOLDER_IMAGES.iter().map(|name| format!("<image name=\"{name}\"/>")).collect();
-        body = format!("<lpdf version=\"1\"><assets>{images}</assets>{body}</lpdf>");
+        // A snippet's own assets declare what it draws; the placeholder images are loaded either way.
+        if !head.starts_with("<assets") && first_element(&head).as_deref() != Some("assets") {
+            let images: String = PLACEHOLDER_IMAGES.iter().map(|name| format!("<image name=\"{name}\"/>")).collect();
+            head = format!("<assets>{images}</assets>{head}");
+        }
+        body = format!("<lpdf version=\"1\">{head}{body}</lpdf>");
     }
     Ok(body)
+}
+
+/// The documents of `skills/lpdf/examples/`, each with its path and the JSON of the same name, if there is one.
+fn example_documents() -> Vec<(PathBuf, Option<String>)> {
+    let examples = repo().join("skills/lpdf/examples");
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(&examples)
+        .unwrap_or_else(|e| panic!("{}: {e}", examples.display()))
+        .map(|entry| entry.expect("a file of examples/").path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "xml"))
+        .collect();
+    paths.sort();
+    paths
+        .into_iter()
+        .map(|path| {
+            let data = path.with_extension("json");
+            let data = data.exists().then(|| String::from_utf8(read(&data)).expect("UTF-8"));
+            (path, data)
+        })
+        .collect()
 }
 
 /// An unlicensed engine with a placeholder under each name `xml` declares with a `src`, as an SDK loads the files: a
@@ -148,7 +198,22 @@ fn every_xml_example_of_the_skill_renders() {
         }
     }
     assert!(failures.is_empty(), "{} of the skill's examples don't render:\n{}", failures.len(), failures.join("\n"));
-    assert!(rendered >= 40, "only {rendered} of the skill's examples rendered: are the fences still ```xml?");
+    assert!(rendered >= 45, "only {rendered} of the skill's examples rendered: are the fences still ```xml?");
+}
+
+#[test]
+fn every_example_document_of_the_skill_renders() {
+    let documents = example_documents();
+    assert!(documents.len() >= 8, "only {} documents in skills/lpdf/examples/", documents.len());
+    let mut failures = Vec::new();
+    for (path, data) in documents {
+        let xml = String::from_utf8(read(&path)).expect("UTF-8");
+        let encryption = RenderEncryption { skip_encryption: true, ..Default::default() };
+        if let Err(e) = engine(&xml).and_then(|engine| engine.render_xml(&xml, data.as_deref(), &encryption)) {
+            failures.push(format!("{}: {e}", path.strip_prefix(repo()).unwrap_or(&path).display()));
+        }
+    }
+    assert!(failures.is_empty(), "{} of the skill's example documents don't render:\n{}", failures.len(), failures.join("\n"));
 }
 
 #[test]
@@ -158,5 +223,12 @@ fn a_snippet_is_wrapped_by_its_first_element() {
     assert!(wrap("<text>A</text>").unwrap().contains("<layout margin=\"48pt\"><text>A</text></layout>"));
     assert!(wrap("<lpdf version=\"1\"></lpdf>").unwrap().starts_with("<lpdf version=\"1\"></lpdf>"));
     assert_eq!(wrap("<layout>…</layout>"), Err("has an ellipsis"));
-    assert_eq!(wrap("<tokens/>"), Err("starts with assets or tokens"));
+    let tokens = wrap("<tokens><colors/></tokens>\n<text>A</text>").unwrap();
+    assert!(tokens.starts_with("<lpdf version=\"1\"><assets><image name=\"logo\"/>"), "{tokens}");
+    assert!(tokens.contains("</assets><tokens><colors/></tokens><document"), "{tokens}");
+    assert!(tokens.contains("<layout margin=\"48pt\"><text>A</text></layout>"), "{tokens}");
+    let assets = wrap("<assets><font name=\"body\" core=\"Helvetica\"/></assets>").unwrap();
+    assert!(assets.starts_with("<lpdf version=\"1\"><assets><font name=\"body\""), "{assets}");
+    assert!(assets.contains("<text>Example</text>"), "{assets}");
+    assert!(wrap("<tokens/>").unwrap().contains("<tokens/><document"));
 }

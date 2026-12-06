@@ -102,10 +102,11 @@ on its own. Inside it:
 - `<column>` puts its children one under the other, `<row>` side by side
   (wrapping when they run out of width), `<grid cols="3">` in equal columns,
   and `<frame>` holds one child, which it centres. These boxes take
-  `padding`, `background`, `border`, `radius`, `width` and `height`, and
-  all but `<frame>` take `gap`, `align` and `justify`. A box narrower than
-  the column it is in sits at its left: to put it at the right, such as an
-  invoice's totals, wrap it in `<row justify="end">`.
+  `padding`, `background`, `border`, `radius`, `width` and `height`, all
+  but `<frame>` take `gap`, and `<column>` and `<row>` take `align` and
+  `justify`. A box narrower than the column it is in sits at its left: to
+  put it at the right, such as an invoice's totals, wrap it in
+  `<row justify="end">`.
 - `<table cols="3fr 1fr 100pt">` holds `<thead>` and `<tr>` rows of `<td>`
   cells. A long table splits between rows and repeats its header.
 - `<text>` is a paragraph, with `<span>` for runs in it (`bold`, `color`,

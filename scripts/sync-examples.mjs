@@ -41,9 +41,10 @@ const examplesDir = path.join(repo, 'examples');
 const args = process.argv.slice(2);
 const check = args.includes('--check');
 const pagesArg = args.includes('--pages') ? args[args.indexOf('--pages') + 1] : undefined;
-const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : undefined;
+const onlyGiven = args.includes('--only');
+const only = onlyGiven ? args[args.indexOf('--only') + 1] : undefined;
 const TARGET_KEYS = ['skill', 'extension', 'demo', 'docs'];
-if (only !== undefined && !TARGET_KEYS.includes(only)) {
+if (onlyGiven && !TARGET_KEYS.includes(only)) {
     console.error(`sync-examples: --only takes ${TARGET_KEYS.join(', ')}, not ${only ?? 'nothing'}`);
     process.exit(2);
 }
@@ -346,8 +347,11 @@ if (fs.existsSync(path.join(pagesDir, 'www'))) {
     console.log(`The pages checkout is not at ${pagesDir}: the demo and the docs are skipped.`);
 }
 
+const chosen = targets.filter(t => only === undefined || t.key === only);
+if (chosen.length === 0) fail(`--only ${only}: the ${only} is in the pages checkout, which is not at ${pagesDir}`);
+
 let total = 0;
-for (const target of targets.filter(t => only === undefined || t.key === only)) {
+for (const target of chosen) {
     console.log(`${check ? 'Checking' : 'Syncing'} ${target.name} (${examples.length} examples)`);
     total += apply(target);
 }
