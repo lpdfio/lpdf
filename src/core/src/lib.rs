@@ -777,6 +777,17 @@ pub fn asks_for_encryption(xml: &str) -> bool {
         .any(|n| n.has_tag_name("output") && n.attribute("encrypt").is_some())
 }
 
+/// Whether the XML document `xml` asks for a standard whose file carries the date it is made: an `<output>` of its
+/// `<document>` with `pdfa`, `pdfua` or `pdfx`, whose render needs `created_on`. A document that does not parse
+/// doesn't, and its render says why.
+pub fn asks_for_a_standard(xml: &str) -> bool {
+    let Ok(doc) = roxmltree::Document::parse(xml) else { return false };
+    doc.descendants()
+        .filter(|n| n.has_tag_name("document"))
+        .flat_map(|document| document.children())
+        .any(|n| n.has_tag_name("output") && ["pdfa", "pdfua", "pdfx"].iter().any(|name| n.attribute(*name).is_some()))
+}
+
 /// The template that wraps a `.md` file when it is rendered with no template of its own: A4, a margin and the
 /// page number. It reads the Markdown from the data `markdown`, the rest of which is the file's front matter.
 #[wasm_bindgen]
@@ -1175,6 +1186,29 @@ mod source_file_tests {
             SourceFile { kind: SourceKind::Profile, key: "press".into(), src: "press.icc".into() },
             SourceFile { kind: SourceKind::Profile, key: "o".into(), src: "o.icc".into() },
         ]);
+    }
+}
+
+#[cfg(test)]
+mod asks_for_a_standard_tests {
+    use super::asks_for_a_standard;
+
+    fn document(output: &str) -> String {
+        format!(r#"<lpdf version="1"><document>{output}<section><layout><text>a</text></layout></section></document></lpdf>"#)
+    }
+
+    #[test]
+    fn an_output_with_pdfa_pdfua_or_pdfx_asks_for_one() {
+        for output in [r#"<output pdfa="2b"/>"#, r#"<output pdfua="1"/>"#, r#"<output pdfx="4" profile="press"/>"#] {
+            assert!(asks_for_a_standard(&document(output)), "{output}");
+        }
+    }
+
+    #[test]
+    fn a_document_with_no_output_one_with_only_encrypt_or_one_that_does_not_parse_does_not() {
+        assert!(!asks_for_a_standard(&document("")));
+        assert!(!asks_for_a_standard(&document(r#"<output encrypt="aes-256"/>"#)));
+        assert!(!asks_for_a_standard(r#"<lpdf version="1"><document><output pdfa="2b"/>"#));
     }
 }
 

@@ -214,10 +214,15 @@ fn check_encryption(xml: &str, skip_encryption: bool) -> Result<lpdf::RenderEncr
     Ok(lpdf::RenderEncryption::skipping(skip_encryption))
 }
 
-/// An engine for the license `license`, with the clock of this machine.
-fn engine_for(license: &str) -> lpdf::LpdfEngine {
+/// An engine for the license `license` and the document `xml`, with `now`, this machine's clock. A file that meets
+/// PDF/A, PDF/UA or PDF/X carries the date it is made, and the engine has no clock, so a document that asks for one
+/// is dated `now`, to the second in UTC. Any other is left undated, so the same input gives the same bytes.
+fn engine_for(license: &str, xml: &str, now: i64) -> lpdf::LpdfEngine {
     let mut engine = lpdf::LpdfEngine::new(license);
-    engine.set_now(now_unix());
+    engine.set_now(now);
+    if lpdf::asks_for_a_standard(xml) {
+        engine.set_created_on(&lpdf::license::iso8601_utc(now));
+    }
     engine
 }
 
@@ -265,7 +270,7 @@ fn render_xml_file(input: &Path, data: Option<&PathBuf>, license: &str, skip_enc
     let xml  = read_file(&input.to_path_buf());
     let encryption = check_encryption(&xml, skip_encryption)?;
     let json = data.map(read_json_file);
-    let mut engine = engine_for(license);
+    let mut engine = engine_for(license, &xml, now_unix());
     load_sources(&mut engine, &xml, &folder_of(input))?;
     engine.render_xml(&xml, json.as_deref(), &encryption)
 }
@@ -303,7 +308,7 @@ fn render_markdown_file(
         }
     }
 
-    let mut engine = engine_for(license);
+    let mut engine = engine_for(license, &xml, now_unix());
     let template_dir = template.map(|path| folder_of(path)).unwrap_or_default();
     load_sources(&mut engine, &xml, &template_dir)?;
     let markdown_dir = folder_of(input);
@@ -412,7 +417,7 @@ fn now_unix() -> i64 {
 
 fn cmd_convert_batch(input_dir: &PathBuf, output_dir: &PathBuf, license: &str, skip_encryption: bool) {
     // One reading for the whole batch: a run that straddles a key's expiry should produce one
-    // kind of PDF, not attributed ones after some file in the middle.
+    // kind of PDF, not attributed ones after some file in the middle, and its dated files share one date.
     let now = now_unix();
 
     std::fs::create_dir_all(output_dir).unwrap_or_else(|e| {
@@ -449,8 +454,7 @@ fn cmd_convert_batch(input_dir: &PathBuf, output_dir: &PathBuf, license: &str, s
 
         let t0 = Instant::now();
         let rendered = check_encryption(&xml, skip_encryption).and_then(|encryption| {
-            let mut engine = lpdf::LpdfEngine::new(license);
-            engine.set_now(now);
+            let mut engine = engine_for(license, &xml, now);
             load_sources(&mut engine, &xml, input_dir)?;
             engine.render_xml(&xml, None, &encryption)
         });

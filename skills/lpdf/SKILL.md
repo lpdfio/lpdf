@@ -37,7 +37,8 @@ writes the PDF to a file.
 - **convert:** `--input` is an XML file, a Markdown file or a folder,
   `--output` the PDF (a folder for a folder), `--data` a JSON file that the
   XML's `data-*` attributes read. Files the XML names with `src`, such as
-  fonts and images, are read relative to the XML file.
+  fonts and images, are read relative to the XML file. A document that
+  asks for PDF/A, PDF/UA or PDF/X is dated the time it renders.
 - **codegen:** `--target` is `js`, `dotnet`, `php`, `python` or `java`.
 - **License:** `--license <key>` or `LPDF_LICENSE`. Without a key, each page
   has a small "Lpdf" line in its top-right corner. That is expected.

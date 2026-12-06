@@ -414,12 +414,13 @@ pub fn report_json(token: &str, now_unix: i64) -> String {
     format!("{{{body}}}")
 }
 
-/// `exp` as a date a person can read: `2027-09-19T00:00:00Z`.
+/// A Unix time as an ISO 8601 date and time in UTC, to the second: `2027-09-19T00:00:00Z`. It writes a key's `exp`
+/// for a person to read, and the command line's time as the date of a file that carries one.
 ///
 /// A Unix integer is the right thing to sign and the wrong thing to paste into a support
 /// thread.  Written out here rather than pulled from a date crate: the engine compiles to wasm
 /// and carries no time handling at all beyond this.
-fn iso8601_utc(unix: i64) -> String {
+pub fn iso8601_utc(unix: i64) -> String {
     let days = unix.div_euclid(86_400);
     let secs = unix.rem_euclid(86_400);
     let (year, month, day) = civil_from_days(days);

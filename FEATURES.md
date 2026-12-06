@@ -634,6 +634,9 @@ A document built in code can name the words an attribute takes as constants. Doc
   colour profiles and Markdown styles, relative to the document, and the
   images of a Markdown file relative to it. A folder's documents that fail
   are skipped, each with its error.
+- `convert` gives a document whose `<output>` asks for PDF/A, PDF/UA or
+  PDF/X the time it renders as its `createdOn`, to the second in UTC, and
+  leaves any other undated, so the same input gives the same bytes.
 - `codegen` takes `--target` and `--indent`, and writes to `--output` or
   to the terminal.
 - The skill's main in `lpdfio/lpdf-skills` is always the one of the latest
