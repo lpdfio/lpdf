@@ -661,6 +661,7 @@ build-vscode: build-wasm
 	@echo ""
 	mkdir -p repos/lpdf-vscode/wasm && mkdir -p repos/lpdf-vscode/schema
 	cp dist/node/lpdf.js      repos/lpdf-vscode/wasm/ && cp dist/node/lpdf_bg.wasm repos/lpdf-vscode/wasm/ && cp dist/node/lpdf.d.ts repos/lpdf-vscode/wasm/ && cp THIRD_PARTY_LICENSES_ENGINE.txt repos/lpdf-vscode/wasm/ && cp schema/lpdf.xsd repos/lpdf-vscode/schema/
+	rm -rf repos/lpdf-vscode/skills && mkdir -p repos/lpdf-vscode/skills && cp -R skills/lpdf repos/lpdf-vscode/skills/
 	cd repos/lpdf-vscode && npm install && npm run build
 
 package-vscode: build-vscode
