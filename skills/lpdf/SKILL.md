@@ -52,10 +52,22 @@ Each time:
    Fix it and render again: the engine stops at the first error. Never
    guess an attribute or a value; look it up in the references
    (*Where to look*).
-3. Look at the PDF and check it against what was asked, or against the
-   original: text that runs over or is cut, page breaks, alignment, spacing,
-   fonts, anything missing. If you can't read a PDF, say so and ask the
-   developer to look.
+3. Look at every page of the PDF, and of the original when there is one,
+   and check it against what was asked: text that runs over or is cut,
+   labels shortened to `…`, page breaks, alignment, spacing, fonts,
+   anything missing. If your file tool reads PDFs, read the whole file
+   (a page range can need poppler). Otherwise make pictures of the pages:
+   `pdftoppm -png -r 80 invoice.pdf page` with poppler; on macOS,
+   `sips -s format png invoice.pdf --out page.png` or
+   `qlmanage -t -s 1000 -o . invoice.pdf`, both of the first page only.
+   Where `@lpdfio/lpdf` is installed, this splits a PDF into a file a page,
+   `page-1.pdf` and on, for those two:
+
+   ```sh
+   node -e "const {PdfEngine}=require('@lpdfio/lpdf'),fs=require('fs');new PdfEngine().splitEvery({name:'r.pdf',pdf:fs.readFileSync('report.pdf')},1).then(p=>p.forEach((b,i)=>fs.writeFileSync('page-'+(i+1)+'.pdf',b)))"
+   ```
+
+   Only when none of these works, say so and ask the developer to look.
 4. Tell the developer what changed. They can open the PDF, or watch the
    XML in the VS Code extension's live preview.
 5. Wire it into the app (*In the app*).
@@ -279,6 +291,10 @@ byte[] pdf = engine.render(xml, new RenderOptions().data(invoice));
   and leave `src` out. An image that can't be read is an error, but a font
   that can't be read falls back to Helvetica without one: check the fonts
   in the PDF.
+- **Run it.** Start the app and get the PDF of each case, such as each
+  order and each branch of a `data-if`, by a request or a short script, and
+  look at each (*The loop*, step 3). When one step can't be done, such as
+  copying a font, run the rest and say what is left.
 - **Code instead of XML:** `lpdf codegen --input invoice.xml --target <sdk>`
   writes the document as L builder code. Code takes no data: it fills the
   values from its own variables.
@@ -330,6 +346,21 @@ on GitHub, behind the "files" links.
   error.
 - `margin` is an attribute of `<layout>` (36pt by default). On `<document>`
   or `<section>` it is an error.
+- `<document>` takes `font` but not `font-size` or `color`, and `<layout>`
+  takes `margin` only. Put `font-size` and `color` on a `<column>`, whose
+  texts take them, or on each `<text>`.
+- A box's `width` is a length, a slot (`xs` to `xxl`) or `fill`: no `%` and
+  no `fr`, which are for a table's `cols`. A `<column>` with no `width` in
+  a `<row>` can come out narrower than a `<row>` inside it, which then
+  wraps: give it a `width`.
+- `align` on a `<text>` is `left`, `center`, `right` or `justify`; on a
+  `<row>` or a `<column>` it is `start`, `center`, `end` or `stretch`.
+- A `<text>` has no `padding`, `background` or `border`: put it in a
+  `<column>` that has them.
+- A `<span>` takes no `data-` attribute. For a value from data inside a
+  sentence, write a `<row gap="0">` of texts, the value's with
+  `data-value`, and the spaces around it as `&#160;`: a plain space at the
+  start or end of a text is dropped.
 - Regions on one edge stack in the order written, and `pin` chooses the edge
   wherever the region is written.
 - `<region>` is only valid as a direct child of `<layout>`, not inside
