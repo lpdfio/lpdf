@@ -713,6 +713,8 @@ pub fn check_license(token: &str, now_unix: i64) -> String {
 /// What kind of file a `src` of a document names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceKind {
+    /// The `src` of a `<font>`, loaded under the font's `ref` or name with `load_font`.
+    Font,
     /// The `src` of an `<image>`, loaded under the image's `ref` or name with `load_image`.
     Image,
     /// The `src` of a `<markdown-styles>`, loaded under the `src` itself with `load_markdown_styles`.
@@ -727,19 +729,23 @@ pub enum SourceKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceFile {
     pub kind: SourceKind,
-    /// What it is loaded under: the `ref` or name of an image, the `src` of a styles file.
+    /// What it is loaded under: the `ref` or name of a font or an image, the `src` of a styles file.
     pub key:  String,
     pub src:  String,
 }
 
-/// The files that the XML document `xml` names with a `src`: its images, the files of its Markdown styles, the files
-/// it carries and its colour profiles. A font is not among them: the command line draws in the built-in fonts.
+/// The files that the XML document `xml` names with a `src`: its fonts, its images, the files of its Markdown styles,
+/// the files it carries and its colour profiles.
 pub fn source_files(xml: &str) -> Result<Vec<SourceFile>, String> {
     let doc = roxmltree::Document::parse(xml).map_err(|e| format!("XML parse error: {e}"))?;
     let mut files = Vec::new();
     for node in doc.descendants().filter(|n| n.is_element()) {
         let Some(src) = node.attribute("src") else { continue };
         match node.tag_name().name() {
+            "font" => {
+                let key = node.attribute("ref").or_else(|| node.attribute("name")).unwrap_or(src);
+                files.push(SourceFile { kind: SourceKind::Font, key: key.to_string(), src: src.to_string() });
+            }
             "image" => {
                 let key = node.attribute("ref").or_else(|| node.attribute("name")).unwrap_or(src);
                 files.push(SourceFile { kind: SourceKind::Image, key: key.to_string(), src: src.to_string() });
@@ -1150,6 +1156,16 @@ mod pdfua_render_tests;
 #[cfg(test)]
 mod source_file_tests {
     use super::{source_files, SourceFile, SourceKind};
+
+    #[test]
+    fn a_font_with_a_src_is_a_source_file_under_its_ref_or_name() {
+        let xml = r#"<lpdf version="1"><assets><font name="body" src="fonts/body.ttf"/><font name="brand" ref="b" src="b.ttf"/>
+            <font name="heading" core="Helvetica-Bold"/></assets><document><section><layout/></section></document></lpdf>"#;
+        assert_eq!(source_files(xml).unwrap(), vec![
+            SourceFile { kind: SourceKind::Font, key: "body".into(), src: "fonts/body.ttf".into() },
+            SourceFile { kind: SourceKind::Font, key: "b".into(), src: "b.ttf".into() },
+        ]);
+    }
 
     #[test]
     fn a_profile_with_a_src_is_a_source_file_under_its_ref_or_name() {

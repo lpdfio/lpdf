@@ -221,14 +221,18 @@ fn engine_for(license: &str) -> lpdf::LpdfEngine {
     engine
 }
 
-/// Load into `engine` the files that `xml` names with a `src`, read relative to `base`: its images, the files of its
-/// Markdown styles, the files it carries and its colour profiles. The images of a `.md` file are named `markdown-image-N` and loaded apart, so they are
+/// Load into `engine` the files that `xml` names with a `src`, read relative to `base`: its fonts, its images, the files
+/// of its Markdown styles, the files it carries and its colour profiles. The images of a `.md` file are named `markdown-image-N` and loaded apart, so they are
 /// skipped here.
 fn load_sources(engine: &mut lpdf::LpdfEngine, xml: &str, base: &Path) -> Result<(), String> {
     for file in lpdf::source_files(xml)? {
         if file.key.starts_with("markdown-image-") { continue; }
         let path = base.join(&file.src);
         match file.kind {
+            lpdf::SourceKind::Font => {
+                let bytes = std::fs::read(&path).map_err(|e| format!("Failed to read the font '{}': {e}", path.display()))?;
+                engine.load_font(&file.key, &bytes);
+            }
             lpdf::SourceKind::Image => {
                 let bytes = std::fs::read(&path).map_err(|e| format!("Failed to read the image '{}': {e}", path.display()))?;
                 engine.load_image(&file.key, &bytes);
@@ -256,7 +260,7 @@ fn folder_of(path: &Path) -> PathBuf {
     path.parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
-/// Render an XML document, with the images, styles files and attachments it names.
+/// Render an XML document, with the fonts, images, styles files, attachments and profiles it names.
 fn render_xml_file(input: &Path, data: Option<&PathBuf>, license: &str, skip_encryption: bool) -> Result<Vec<u8>, String> {
     let xml  = read_file(&input.to_path_buf());
     let encryption = check_encryption(&xml, skip_encryption)?;
@@ -443,12 +447,14 @@ fn cmd_convert_batch(input_dir: &PathBuf, output_dir: &PathBuf, license: &str, s
             Err(e) => { eprintln!("Skipping '{}': {e}", xml_path.display()); continue; }
         };
 
-        if let Err(e) = check_encryption(&xml, skip_encryption) {
-            eprintln!("Skipping '{}': {e}", xml_path.display());
-            continue;
-        }
         let t0 = Instant::now();
-        let pdf_bytes = match lpdf::LpdfEngine::render_xml_to_pdf(&xml, None, license, now, skip_encryption) {
+        let rendered = check_encryption(&xml, skip_encryption).and_then(|encryption| {
+            let mut engine = lpdf::LpdfEngine::new(license);
+            engine.set_now(now);
+            load_sources(&mut engine, &xml, input_dir)?;
+            engine.render_xml(&xml, None, &encryption)
+        });
+        let pdf_bytes = match rendered {
             Ok(b) => b,
             Err(e) => { eprintln!("Skipping '{}': {e}", xml_path.display()); continue; }
         };
@@ -712,6 +718,6 @@ fn print_convert_help() {
     eprintln!("  --skip-encryption          Render a document whose <output> asks for encryption unencrypted. The command");
     eprintln!("                             line takes no passwords, which would show to anyone on the machine; an SDK does");
     eprintln!();
-    eprintln!("A <markdown-styles src> and an <image src> are read relative to the file that names them;");
-    eprintln!("the images of a .md file, relative to it.");
+    eprintln!("The fonts, images, files, colour profiles and <markdown-styles src> a document names are read");
+    eprintln!("relative to the file that names them; the images of a .md file, relative to it.");
 }
