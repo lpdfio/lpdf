@@ -40,8 +40,8 @@ writes the PDF to a file.
   fonts and images, are read relative to the XML file. A document that
   asks for PDF/A, PDF/UA or PDF/X is dated the time it renders.
 - **codegen:** `--target` is `js`, `dotnet`, `php`, `python` or `java`.
-- **License:** `--license <key>` or `LPDF_LICENSE`. Without a key, each page
-  has a small "Lpdf" line in its top-right corner. That is expected.
+- **License:** the developer's `LPDF_LICENSE` only, never a key in a command,
+  file or code. Without one, a small "Lpdf" line on each page is expected.
 
 ## The loop
 
