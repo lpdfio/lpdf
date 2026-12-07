@@ -320,4 +320,4 @@ const engine = L.engine()
 if (process.env.LPDF_LICENSE) engine.setLicenseKey(process.env.LPDF_LICENSE)
 ```
 
-Without a valid key every page carries a small attribution line in its top-right corner: the Lpdf mark and the name "Lpdf", one link to lpdf.io. The `lpdf` command reads the key from the `LPDF_LICENSE` environment variable, which the developer sets. Never write a key into a command, a file or code.
+Without a working key every page carries a small attribution line in its top-right corner: the Lpdf mark and the name "Lpdf", one link to lpdf.io. The `lpdf` command reads the key from the `LPDF_LICENSE` environment variable, which the developer sets. Never write a key into a command, a file or code.
