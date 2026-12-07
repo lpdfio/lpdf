@@ -262,8 +262,8 @@ section 7.1, to copies of your product that you distributed while it was
 licensed and whose license key has since stopped working (sections 10 and
 13.3), or to copies of a product of yours that lets others build their own
 software with the software, such as a library, framework or development
-tool, in which each of them sets a license key issued under their own
-license (section 10).
+tool, which you distribute without a license key: each of them sets one
+issued under their own license (section 10).
 
 You may use a license key only for uses your licenses cover, including
 inside your own products. You may not give a license key to others for any
@@ -290,8 +290,9 @@ any use.
 
 - **Community:** keys are issued for a term of one year and work until 7
   days after it ends. You may generate new keys free of charge for as long
-  as section 7 covers your use in production, the grace periods of section
-  8.3 included.
+  as section 7 covers your use in production, or would cover it if you had
+  any, the grace periods of section 8.3 included; section 7.5 alone does not
+  make you eligible.
 - **Professional:** keys work until 30 days after the end of the
   subscription term in which they were issued.
 - **Enterprise:** keys work with the major version of the software that was
