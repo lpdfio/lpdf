@@ -1,10 +1,10 @@
 # Lpdf License
 
-Version of 2026-12-05
+Version of 2026-12-06
 
 Required Notice: Copyright © 2026 Codesense LLC (https://lpdf.io)
 
-<https://lpdf.io/license/2026-12-05/>
+<https://lpdf.io/license/2026-12-06/>
 
 License inquiries: license@lpdf.io
 
@@ -55,7 +55,8 @@ infringe by using the software.
 
 Each use in this section is a permitted purpose, free of charge. Together
 they are the Community license. The Community license has no term: it lasts
-for as long as your use stays within this section.
+for as long as your use stays within this section. Use in production under
+it needs a license key, free of charge, except as section 13.1 says.
 
 ### 7.1 Personal Uses
 
@@ -249,8 +250,20 @@ substitute for the software competes in every case.
 
 ### 13.1 License Keys
 
-The licensor issues license keys through its portal at my.codesense.dev:
-free of charge under the Community license, and under each paid license.
+The licensor issues license keys under each license through its portal at
+my.codesense.dev. Keys under the Community license are free of charge.
+
+Use of the software in production is a permitted purpose only in a copy that
+has a valid license key set in it: a key that works (section 13.3), issued
+under a license that covers that use. A copy without one is covered only
+outside production, and using it in production is use your licenses do not
+cover, which section 20 lets you correct. This does not apply to use under
+section 7.1, to copies of your product that you distributed while it was
+licensed and whose license key has since stopped working (sections 10 and
+13.3), or to copies of a product of yours that lets others build their own
+software with the software, such as a library, framework or development
+tool, which you distribute without a license key: each of them sets one
+issued under their own license (section 10).
 
 You may use a license key only for uses your licenses cover, including
 inside your own products. You may not give a license key to others for any
@@ -262,23 +275,24 @@ in which it has been removed, disabled or bypassed.
 
 ### 13.2 Attribution
 
-Without a valid license key, the software places the Lpdf attribution in
-every document it renders. A valid license key removes it. The attribution
-is not a license: a use that needs a paid license needs it whether or not
-the attribution appears.
+Without a working license key, the software places the Lpdf attribution in
+every document it renders. A working license key removes it. The attribution
+is not a license: a use that needs a license key or a paid license needs it
+whether or not the attribution appears.
 
 You may not alter, remove or hide the licensor's copyright and license
 notices in the software, or the attribution the software places in documents
-it renders without a valid license key. A version of the software changed to
-get around the license key check or the attribution is not licensed for any
-use.
+it renders without a working license key. A version of the software changed
+to get around the license key check or the attribution is not licensed for
+any use.
 
 ### 13.3 How Long a License Key Works
 
 - **Community:** keys are issued for a term of one year and work until 7
   days after it ends. You may generate new keys free of charge for as long
-  as you qualify under section 7, the grace periods of section 8.3
-  included.
+  as section 7 covers your use in production, or would cover it if you had
+  any, the grace periods of section 8.3 included; section 7.5 alone does not
+  make you eligible.
 - **Professional:** keys work until 30 days after the end of the
   subscription term in which they were issued.
 - **Enterprise:** keys work with the major version of the software that was
@@ -293,10 +307,10 @@ The same limits apply to a key inside copies of your product, even while
 your license continues: once the key stops working, those copies render
 with the attribution until they get a new key.
 
-A key that still works after the license under which it was issued has ended
-authorizes nothing, except in copies that section 10 keeps covered. Using
-such a key is use your licenses do not cover, which section 20 lets you
-correct; it is not getting around the license key check or the
+A key that still works once the license under which it was issued no longer
+covers your use authorizes nothing, except in copies that section 10 keeps
+covered. Using such a key is use your licenses do not cover, which section
+20 lets you correct; it is not getting around the license key check or the
 attribution.
 
 ## 14. Your Documents
@@ -304,7 +318,7 @@ attribution.
 The documents you render with the software are not the software. The
 licensor claims no rights in them, or in the templates and data you render
 them from. Section 13.2 still applies to the attribution in a document
-rendered without a valid license key.
+rendered without a working license key.
 
 ## 15. Trademarks
 

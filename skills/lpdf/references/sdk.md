@@ -313,11 +313,11 @@ The L builder API mirrors the XML structure exactly. Every element is a builder 
 
 ## License Key
 
-A key is optional. Set it on the engine after creating it, with `setLicenseKey` (in Node.js, PHP and Java; `set_license_key` in Python, `SetLicenseKey` in .NET). It is not a constructor argument, and the SDKs do not read an environment variable, so read your own and pass it in:
+Production use needs a key, free under the Community license, except personal use; outside production, such as development, testing and evaluation, a key is optional. A library or framework built on Lpdf ships no key: each developer who builds with it sets their own. Set it on the engine after creating it, with `setLicenseKey` (in Node.js, PHP and Java; `set_license_key` in Python, `SetLicenseKey` in .NET). It is not a constructor argument, and the SDKs do not read an environment variable, so read your own and pass it in:
 
 ```typescript
 const engine = L.engine()
 if (process.env.LPDF_LICENSE) engine.setLicenseKey(process.env.LPDF_LICENSE)
 ```
 
-Without a valid key every page carries a small attribution line in its top-right corner: the Lpdf mark and the name "Lpdf", one link to lpdf.io. The `lpdf` command reads the key from the `LPDF_LICENSE` environment variable, which the developer sets. Never write a key into a command, a file or code.
+Without a working key every page carries a small attribution line in its top-right corner: the Lpdf mark and the name "Lpdf", one link to lpdf.io. The `lpdf` command reads the key from the `LPDF_LICENSE` environment variable, which the developer sets. Never write a key into a command, a file or code.
