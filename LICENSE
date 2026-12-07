@@ -56,8 +56,7 @@ infringe by using the software.
 Each use in this section is a permitted purpose, free of charge. Together
 they are the Community license. The Community license has no term: it lasts
 for as long as your use stays within this section. Use in production under
-it needs a license key, free of charge, except use under section 7.1
-(section 13.1).
+it needs a license key, free of charge, except as section 13.1 says.
 
 ### 7.1 Personal Uses
 
@@ -254,14 +253,17 @@ substitute for the software competes in every case.
 The licensor issues license keys under each license through its portal at
 my.codesense.dev. Keys under the Community license are free of charge.
 
-Use of the software in production is a permitted purpose only in a copy
-that has a valid license key set in it: a key that works (section 13.3),
-issued under the license that covers that use. A copy without one is covered
-only outside production, and using it in production is use your licenses do
-not cover, which section 20 lets you correct. This does not apply to use
-under section 7.1, or to copies of your product that you distributed while
-it was licensed and whose license key has since stopped working (sections 10
-and 13.3).
+Use of the software in production is a permitted purpose only in a copy that
+has a valid license key set in it: a key that works (section 13.3), issued
+under a license that covers that use. A copy without one is covered only
+outside production, and using it in production is use your licenses do not
+cover, which section 20 lets you correct. This does not apply to use under
+section 7.1, to copies of your product that you distributed while it was
+licensed and whose license key has since stopped working (sections 10 and
+13.3), or to copies of a product of yours that lets others build their own
+software with the software, such as a library, framework or development
+tool, in which each of them sets a license key issued under their own
+license (section 10).
 
 You may use a license key only for uses your licenses cover, including
 inside your own products. You may not give a license key to others for any
@@ -280,9 +282,9 @@ whether or not the attribution appears.
 
 You may not alter, remove or hide the licensor's copyright and license
 notices in the software, or the attribution the software places in documents
-it renders without a working license key. A version of the software changed to
-get around the license key check or the attribution is not licensed for any
-use.
+it renders without a working license key. A version of the software changed
+to get around the license key check or the attribution is not licensed for
+any use.
 
 ### 13.3 How Long a License Key Works
 
@@ -315,7 +317,7 @@ attribution.
 The documents you render with the software are not the software. The
 licensor claims no rights in them, or in the templates and data you render
 them from. Section 13.2 still applies to the attribution in a document
-rendered without a valid license key.
+rendered without a working license key.
 
 ## 15. Trademarks
 
