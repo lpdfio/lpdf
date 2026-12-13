@@ -143,9 +143,9 @@ organization comes to control it, and that takes it past a limit in section
 7 or into a higher tier, the permission or license you had continues until
 90 days after the end of your tax year in which the change happens.
 
-A paid license that this section ends before its term does ends on that
-day, and section 8.4 lets you keep the versions of the software released by
-then.
+If this section ends a paid license before its term does, the license ends
+on the last day this section lets it continue, and section 8.4 lets you keep
+the versions of the software released by then.
 
 ### 8.4 Subscription and Released Versions
 
@@ -160,8 +160,8 @@ entities and for any use the paid license made a permitted purpose, new
 products included, whatever your company's revenue is later. A version
 released after that day, a patch to an earlier version included, needs a
 paid license in effect. The license keys issued under the paid license count
-as issued under the license you keep. Like your other licenses, it ends
-under section 20.
+as issued under the license you keep, and you may go on generating keys
+under it (section 13.3). Like your other licenses, it ends under section 20.
 
 For example, you buy a Professional license while version 1.13 is current,
 and version 1.19 is released during its term. If you do not renew it, you
@@ -323,10 +323,13 @@ any use.
   alone does not make you eligible.
 - **Professional and Enterprise:** keys carry the last day of the
   subscription term in which they were issued, and work for good with every
-  version of the software released no later than that day, whatever the
-  date when they are used. A version released after that day needs a key
-  issued in a later term. You may generate new keys while the subscription
-  is paid, and keys generated after a renewal carry the last day of the new
+  version of the software released no later than that day, whatever the date
+  when they are used. A version released after that day needs a key issued
+  in a later term. You may generate new keys while the subscription is paid,
+  and keys generated after a renewal carry the last day of the new term.
+  After the subscription ends, you may go on generating keys under the
+  license that section 8.4 lets you keep, unless the payment for its last
+  term was refunded or reversed; they carry the last day of its last paid
   term.
 
 Each release of the software carries the day it was released, and compares
