@@ -617,10 +617,11 @@ mod tests {
     /// changing the envelope now fails the other side's build.
     ///
     /// The keys embedded in a build come from `LPDF_PUBLIC_KEY`, so this verifies against the
-    /// token's own key — RFC 8032 test vector 1 — rather than through [`report`].
+    /// token's own key — RFC 8032 test vector 1 — rather than through [`report`]: first by hand,
+    /// then through [`report_with`] trusting that key alone.
     #[test]
     fn the_portals_golden_token_verifies_under_this_engines_convention() {
-        const TOKEN: &str = "eyJwcm9kdWN0IjoibHBkZiIsImZtdCI6MSwidGllciI6InByb2Zlc3Npb25hbCIsInYiOjEsImV4cCI6MTc5MDgxMjgwMCwia2lkIjoiMjFmZTMxZGZhMTU0YTI2MSIsImxubyI6IkwtN0szTTlRIiwia25vIjozfQ.Aeh_m5DHcqFLRv6B8RYSApzIQVMLMjhPJu0SDs5TLOzREF4sgXY4McZDYJumqhMMa7G0Ieak_HPWaFFRD0ZfDg";
+        const TOKEN: &str = "eyJwcm9kdWN0IjoibHBkZiIsImZtdCI6MSwidGllciI6InByb2Zlc3Npb25hbCIsInRlcm0iOjE3OTA4MTI4MDAsImtpZCI6IjIxZmUzMWRmYTE1NGEyNjEiLCJsbm8iOiJMLTdLM005USIsImtubyI6M30.RvTtTcDT_s-XKU2ixSvS-vM2gRoy8pr97Su8HJA4CdeO09-L8Mmvjd7kPnN814KIKPctqfywRPSt749gvDOfCA";
         const PUBLIC_KEY: &str = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 
         let (payload_b64, sig_b64) = TOKEN.split_once('.').expect("golden token has a dot");
@@ -640,6 +641,17 @@ mod tests {
         assert_eq!(claims["product"], "lpdf");
         assert_eq!(claims["lno"], "L-7K3M9Q");
         assert_eq!(claims["kno"], 3);
+
+        // A paid key: the term's end, 2026-10-01 00:00 UTC, and no major version. With the clock
+        // past that day, it still covers a build released on it, and no later one.
+        const TERM_ENDS: i64 = 1_790_812_800;
+        assert_eq!(claims["term"], TERM_ENDS);
+        assert!(claims.get("v").is_none());
+        let trusted = test_trusted_keys();
+        assert_eq!(report_with(TOKEN, NOW, TERM_ENDS, &trusted).status,
+            LicenseStatus::Licensed("professional".into()));
+        assert_eq!(report_with(TOKEN, NOW, TERM_ENDS + DAY, &trusted).status,
+            LicenseStatus::ReleasedAfterTerm);
     }
 
     fn decode_hex(s: &str) -> Vec<u8> {
