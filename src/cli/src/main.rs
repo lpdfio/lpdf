@@ -389,8 +389,9 @@ fn print_license_report(report: &lpdf::license::LicenseReport) {
     if let Some(expires) = claims.expires_iso() {
         println!("{:<10} {expires}", "Expires:");
     }
+    // The engine compares the term with the day a build was released, so the term's day is what it covers.
     if let Some(covers) = claims.covers_iso() {
-        println!("{:<10} every lpdf released by {covers}", "Covers:");
+        println!("{:<10} every lpdf released on or before {}", "Covers:", &covers[..10]);
     }
     if let Some(license) = &claims.license {
         println!("{:<10} {license}", "License:");

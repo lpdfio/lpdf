@@ -262,6 +262,7 @@ pub fn report(token: &str, now_unix: i64) -> LicenseReport {
 
 /// The day this build was released, `YYYY-MM-DD` in UTC, which a paid key's `term` is compared
 /// with: the release workflow's run, or the day a build that sets none was built.
+#[allow(dead_code, reason = "only the command line asks, and the WASI binary and the native library have none")]
 pub fn release_date() -> &'static str {
     RELEASE_DATE
 }
@@ -443,8 +444,8 @@ impl KeyDates {
 /// signature verified, so `expired` and `released_after_term` still name their license while
 /// `unknown_key`, `bad_signature` and most `malformed` say nothing further — there is nothing
 /// trustworthy in them to say.  Fields the token does not carry are omitted rather than
-/// reported as null: `expires` on a key the clock ends, `covers` on a paid key, the end of its
-/// term, which every build released by then takes.
+/// reported as null: `expires` appears only on a key the clock ends, and `covers`, the end of
+/// its term, which every build released by then takes, only on a paid key.
 ///
 /// Deliberately absent: the `kid`, and the keys this build trusts.  Neither is secret — the
 /// trusted public keys ship inside every binary, and `kid` is a claim anyone can read by

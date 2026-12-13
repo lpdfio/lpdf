@@ -37,6 +37,7 @@ pub fn generate(out_dir: &Path) {
     let (year, month, day) = civil_from_days(days);
     let src = format!(
         "/// The day this build was released, in UTC (`LPDF_RELEASE_DATE`, or the day it was built).\n\
+         #[allow(dead_code, reason = \"only the command line reads the day, through license::release_date\")]\n\
          pub const RELEASE_DATE: &str = \"{year:04}-{month:02}-{day:02}\";\n\
          /// The start of [`RELEASE_DATE`], 00:00 UTC, in Unix seconds.\n\
          pub const RELEASE_UNIX: i64 = {};\n",
