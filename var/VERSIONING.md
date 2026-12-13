@@ -86,8 +86,10 @@ The project starts at `0.x` during development, moves to `1.0` at first
 stable release, and is expected to stay at `1.x` for a long time.
 
 The package major is not `LPDF_MAJOR_VERSION` in `license.rs`.  That number
-decides which license keys the engine accepts, and bumping it invalidates
-every issued key.  Neither number moves as a side effect of the other.
+decides which Community license keys the engine accepts, and bumping it
+invalidates every Community key issued.  A paid key carries no major version:
+it works on every release up to the end of its term, whatever its number.
+Neither number moves as a side effect of the other.
 
 ### Minor — core release counter
 

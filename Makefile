@@ -55,7 +55,7 @@ build-ffi:
 	@echo ""
 	docker build -q -t lpdf-ffi-build -f scripts/build-ffi.Dockerfile scripts
 	docker volume create lpdf-ffi-cargo >/dev/null
-	docker run --rm -e LPDF_PUBLIC_KEY -e CARGO_TARGET_DIR=//lpdf/target/ffi-linux \
+	docker run --rm -e LPDF_PUBLIC_KEY -e LPDF_RELEASE_DATE -e CARGO_TARGET_DIR=//lpdf/target/ffi-linux \
 		-v "$(CURDIR)://lpdf" -v lpdf-ffi-cargo://usr/local/cargo/registry -w //lpdf \
 		lpdf-ffi-build sh scripts/build-ffi.sh dist/ffi
 

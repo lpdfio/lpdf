@@ -7,8 +7,8 @@
 # shows it. If Rust or a dependency comes to need more, the baseline is raised here, and in the PHP SDK's docs.
 #
 # Run from the root of the checkout. Needs the Rust targets x86_64-unknown-linux-gnu and aarch64-unknown-linux-gnu,
-# cargo-zigbuild with zig, objdump, and LPDF_PUBLIC_KEY. Core's CI and release run it on Ubuntu; `make build-ffi`
-# runs it in a container.
+# cargo-zigbuild with zig, objdump, and LPDF_PUBLIC_KEY, and LPDF_RELEASE_DATE for a release (build_release_date.rs).
+# Core's CI and release run it on Ubuntu; `make build-ffi` runs it in a container.
 set -eu
 
 out=${1:?usage: sh scripts/build-ffi.sh <out-dir>}

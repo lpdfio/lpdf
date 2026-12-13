@@ -1,5 +1,5 @@
-//! Build script — injects the trusted Ed25519 public key(s) at compile time, and writes the table of the elements of
-//! a Cross Industry Invoice from FeRD's schema (`build_cii_schema.rs`).
+//! Build script — injects the trusted Ed25519 public key(s) and the release date (`build_release_date.rs`) at compile
+//! time, and writes the table of the elements of a Cross Industry Invoice from FeRD's schema (`build_cii_schema.rs`).
 //!
 //! Reads the `LPDF_PUBLIC_KEY` environment variable, which must contain one or
 //! more comma-separated 64-character lowercase hex strings (one per Ed25519
@@ -45,6 +45,8 @@ use sha2::{Digest, Sha256};
 
 #[path = "build_cii_schema.rs"]
 mod cii_schema;
+#[path = "build_release_date.rs"]
+mod release_date;
 use std::{env, fs, path::Path};
 
 fn main() {
@@ -107,6 +109,9 @@ fn main() {
     let out_dir = env::var("OUT_DIR").expect("OUT_DIR not set by cargo");
     fs::write(Path::new(&out_dir).join("trusted_keys.rs"), src)
         .expect("failed to write trusted_keys.rs");
+
+    // The day this build is released, which a paid license key is compared with (`build_release_date.rs`).
+    release_date::generate(Path::new(&out_dir));
 
     // Which element of a Cross Industry Invoice may sit inside which, from FeRD's schema, for the paths of an
     // invoice map (`cross_industry_invoice/schema.rs`).
