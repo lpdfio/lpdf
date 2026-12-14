@@ -2,6 +2,9 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::time::Instant;
 
+/// The environment variable `convert` and `license` read the license key from, when the command line gives none.
+const LICENSE_KEY_VAR: &str = "LPDF_LICENSE_KEY";
+
 /// On Windows, the CRT keeps stdout in text mode by default, which mangles
 /// binary output. Switch to binary mode via the CRT's `_setmode` before
 /// writing any raw bytes. No-op on every other platform.
@@ -105,7 +108,7 @@ fn cmd_convert(args: &[String]) {
     let mut output:  Option<PathBuf> = None;
     let mut data:    Option<PathBuf> = None;
     let mut template: Option<PathBuf> = None;
-    let mut license: String          = std::env::var("LPDF_LICENSE").unwrap_or_default();
+    let mut license: String          = std::env::var(LICENSE_KEY_VAR).unwrap_or_default();
     let mut skip_encryption          = false;
 
     let mut i = 0;
@@ -331,7 +334,7 @@ fn render_markdown_file(
 ///
 /// Exits 0 only for a licensed key, so a deployment script can gate on it.
 fn cmd_license(args: &[String]) {
-    let mut token: String = std::env::var("LPDF_LICENSE").unwrap_or_default();
+    let mut token: String = std::env::var(LICENSE_KEY_VAR).unwrap_or_default();
     let mut as_json = false;
 
     let mut i = 0;
@@ -349,7 +352,7 @@ fn cmd_license(args: &[String]) {
     }
 
     if token.is_empty() {
-        eprintln!("No license key given. Pass one as an argument or set LPDF_LICENSE.");
+        eprintln!("No license key given. Pass one as an argument or set {LICENSE_KEY_VAR}.");
         process::exit(1);
     }
 
@@ -711,7 +714,7 @@ fn print_license_help() {
     eprintln!("its term. Exits 0 only when the key is valid here.");
     eprintln!();
     eprintln!("Options:");
-    eprintln!("  <token>       The license key (or set LPDF_LICENSE env var)");
+    eprintln!("  <token>       The license key (or set {LICENSE_KEY_VAR} env var)");
     eprintln!("  --json        Print the engine's report as JSON");
 }
 
@@ -727,7 +730,7 @@ fn print_convert_help() {
     eprintln!("  --template <file.xml>      The document a .md file is rendered in, which holds a <markdown> that reads");
     eprintln!("                             the text from the data \"markdown\" and the front matter from the other fields.");
     eprintln!("                             Without it, a page of A4 with the page number");
-    eprintln!("  --license  <token>         License token (or set LPDF_LICENSE env var)");
+    eprintln!("  --license  <token>         License token (or set {LICENSE_KEY_VAR} env var)");
     eprintln!("  --skip-encryption          Render a document whose <output> asks for encryption unencrypted. The command");
     eprintln!("                             line takes no passwords, which would show to anyone on the machine; an SDK does");
     eprintln!();

@@ -629,11 +629,11 @@ A document built in code can name the words an attribute takes as constants. Doc
 
 - `convert` takes `--data`, a JSON file the document's `data-*` attributes
   read, `--template`, an XML file a Markdown file is rendered in, the
-  license from `--license` or `LPDF_LICENSE`, and `--skip-encryption`. It
-  reads the files a document names with `src`, its fonts, images, files,
-  color profiles and Markdown styles, relative to the document, and the
-  images of a Markdown file relative to it. A folder's documents that fail
-  are skipped, each with its error.
+  license from `--license` or `LPDF_LICENSE_KEY`, and `--skip-encryption`.
+  It reads the files a document names with `src`, its fonts, images,
+  files, color profiles and Markdown styles, relative to the document, and
+  the images of a Markdown file relative to it. A folder's documents that
+  fail are skipped, each with its error.
 - `convert` gives a document whose `<output>` asks for PDF/A, PDF/UA or
   PDF/X the time it renders as its `createdOn`, to the second in UTC, and
   leaves any other undated, so the same input gives the same bytes.
