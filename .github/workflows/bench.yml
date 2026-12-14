@@ -190,8 +190,8 @@ jobs:
             (
               cd ~/valgrind-debs
               apt-get download valgrind
-              # The archive lists only the newest libc6-dbg, which runs ahead of the runner image after a
-              # glibc update. Launchpad keeps the builds it superseded.
+              # The archive's updates list only the newest libc6-dbg, which runs ahead of the runner image
+              # after a glibc update. Launchpad keeps the builds they superseded.
               apt-get download "libc6-dbg=$LIBC6" \
                 || curl -fsSLO "https://launchpad.net/ubuntu/+archive/primary/+files/libc6-dbg_${LIBC6}_amd64.deb"
             )
