@@ -170,8 +170,9 @@ jobs:
           echo "Builds:"; cat "$BUILDS"
           echo "Reports:"; cat "$REPORTS"
 
-      # Valgrind from Ubuntu's archive, its packages kept between runs. It needs the libc6-dbg of the
-      # runner's libc6, so a new libc6 in the runner image makes a new cache.
+      # Valgrind from Ubuntu's archive, with the libc6-dbg of the runner's own libc6, which it needs to
+      # the exact version. The packages are kept between runs of one branch or tag, and a new libc6 in
+      # the runner image makes a new cache.
       - name: Read the libc6 version
         id: libc6
         run: echo "version=$(dpkg-query -W -f='${Version}' libc6)" >> "$GITHUB_OUTPUT"
@@ -180,11 +181,20 @@ jobs:
           path: ~/valgrind-debs
           key: valgrind-debs-ubuntu-24.04-libc6-${{ steps.libc6.outputs.version }}
       - name: Install Valgrind
+        env:
+          LIBC6: ${{ steps.libc6.outputs.version }}
         run: |
           if ! ls ~/valgrind-debs/*.deb > /dev/null 2>&1; then
             sudo apt-get update
             mkdir -p ~/valgrind-debs
-            (cd ~/valgrind-debs && apt-get download valgrind libc6-dbg)
+            (
+              cd ~/valgrind-debs
+              apt-get download valgrind
+              # The archive lists only the newest libc6-dbg, which runs ahead of the runner image after a
+              # glibc update. Launchpad keeps the builds it superseded.
+              apt-get download "libc6-dbg=$LIBC6" \
+                || curl -fsSLO "https://launchpad.net/ubuntu/+archive/primary/+files/libc6-dbg_${LIBC6}_amd64.deb"
+            )
           fi
           # dpkg, not apt-get: given the files, apt-get downloads the same version from the archive again,
           # which took 8 minutes on the first run.
