@@ -1,10 +1,10 @@
 # Lpdf License
 
-Version of 2026-12-06
+Version of 2026-12-13
 
 Required Notice: Copyright © 2026 Codesense LLC (https://lpdf.io)
 
-<https://lpdf.io/license/2026-12-06/>
+<https://lpdf.io/license/2026-12-13/>
 
 License inquiries: license@lpdf.io
 
@@ -108,8 +108,8 @@ whatever your company's revenue.
 ### 8.1 Tiers
 
 Any use that section 7 does not cover is a permitted purpose only under a
-paid license that the licensor issues, and only for the legal entities that
-license covers:
+paid license that the licensor issues, or the license that section 8.4 lets
+you keep after one, and only for the legal entities that license covers:
 
 - **Professional**, if your company's total revenue in the prior tax year
   was at least 1,000,000 USD and not more than 10,000,000 USD, and you are
@@ -135,21 +135,46 @@ a contractor's work on software you commission.
 
 If your company's revenue during a tax year moves it into a higher tier,
 your license continues until 90 days after the end of that tax year. By then
-you must hold a license of the higher tier.
+you must hold a license of the higher tier to go on using versions of the
+software released after that day.
 
 If your company changes during a tax year, for example when another
 organization comes to control it, and that takes it past a limit in section
 7 or into a higher tier, the permission or license you had continues until
 90 days after the end of your tax year in which the change happens.
 
-### 8.4 Subscription
+If this section ends a paid license before its term does, the license ends
+on the last day this section lets it continue, and section 8.4 lets you keep
+the versions of the software released by then.
 
-A paid license lasts while its subscription is paid. A subscription renewed
-within 30 days after its term ends, or 60 days for an Enterprise license, is
-treated as never having lapsed. If a payment is refunded in full or
-reversed, the license is treated as though that payment had never been made.
-If a reversed payment is later restored, the license is treated as though it
-had never been reversed.
+### 8.4 Subscription and Released Versions
+
+A paid license lasts while its subscription is paid, and ends on the last
+day of its last paid term. A subscription renewed within 30 days after its
+term ends, or 60 days for an Enterprise license, is treated as never having
+lapsed.
+
+When a paid license ends, you keep, for good, a license to use every version
+of the software released no later than the day it ended, for the same legal
+entities and for any use the paid license made a permitted purpose, new
+products included, whatever your company's revenue is later. A version
+released after that day, a patch to an earlier version included, needs a
+paid license in effect. The license keys issued under the paid license count
+as issued under the license you keep, and you may go on generating keys
+under it (section 13.3). Like your other licenses, it ends under section 20.
+
+For example, you buy a Professional license while version 1.13 is current,
+and version 1.19 is released during its term. If you do not renew it, you
+may go on using every version up to 1.19, even after your company's revenue
+grows past 10,000,000 USD. Version 1.20, or a version 1.19.1 released after
+the term, needs a paid license in effect.
+
+If a payment is refunded in full or reversed, the license is treated as
+though that payment had never been made: the term it paid for gives you no
+license to the versions released during that term, and what earlier paid
+terms gave you stays, for which a key issued in the refunded term counts as
+well. If a reversed payment is later restored, the license is treated as
+though it had never been reversed.
 
 ### 8.5 Orders and the Portal
 
@@ -204,12 +229,14 @@ in your company that includes the software, needs a license that covers it
 
 When your use of the software in a product stops being licensed, copies of
 that product that you distributed while it was licensed stay covered for
-their users, with the version of the software those copies include. A
-license key in those copies still stops working when section 13.3 says, and
-from then on the software places the attribution in the documents those
-copies render. Distributing new copies or updates of the product, and your
-own use of the software in production, need a license in effect at the
-time.
+their users, with the version of the software those copies include. A paid
+license's key in those copies goes on working with that version (section
+13.3). A Community license key in them still stops working when section 13.3
+says, and from then on the software places the attribution in the documents
+those copies render. Distributing new copies or updates of the product, and
+your own use of the software in production, need a license in effect at the
+time, or the license that section 8.4 lets you keep, for the versions it
+covers.
 
 ## 11. Noncompete
 
@@ -289,19 +316,27 @@ any use.
 ### 13.3 How Long a License Key Works
 
 - **Community:** keys are issued for a term of one year and work until 7
-  days after it ends. You may generate new keys free of charge for as long
-  as section 7 covers your use in production, or would cover it if you had
-  any, the grace periods of section 8.3 included; section 7.5 alone does not
-  make you eligible.
-- **Professional:** keys work until 30 days after the end of the
-  subscription term in which they were issued.
-- **Enterprise:** keys work with the major version of the software that was
-  current when they were generated, and carry no date. You may generate new
-  keys while the subscription is paid.
+  days after it ends, with the major version of the software they were
+  issued for. You may generate new keys free of charge
+  for as long as section 7 covers your use in production, or would cover it
+  if you had any, the grace periods of section 8.3 included; section 7.5
+  alone does not make you eligible.
+- **Professional and Enterprise:** keys carry the last day of the
+  subscription term in which they were issued, and work for good with every
+  version of the software released no later than that day, whatever the date
+  when they are used. A version released after that day needs a key issued
+  in a later term. You may generate new keys while the subscription is paid,
+  and keys generated after a renewal carry the last day of the new term.
+  After the subscription ends, you may go on generating keys under the
+  license that section 8.4 lets you keep, unless the payment for its last
+  term was refunded or reversed; they carry the last day of its last paid
+  term.
 
-A major version is every release that shares the first number of the
-software's version, and releases numbered 0.x belong to major version 1. The
-licensor's release notes say when a new major version begins.
+Each release of the software carries the day it was released, and compares
+a Professional or Enterprise key's day with it, not with the clock. A major
+version is every release that shares the first number of the software's
+version, and releases numbered 0.x belong to major version 1. The licensor's
+release notes say when a new major version begins.
 
 The same limits apply to a key inside copies of your product, even while
 your license continues: once the key stops working, those copies render
@@ -309,9 +344,11 @@ with the attribution until they get a new key.
 
 A key that still works once the license under which it was issued no longer
 covers your use authorizes nothing, except in copies that section 10 keeps
-covered. Using such a key is use your licenses do not cover, which section
-20 lets you correct; it is not getting around the license key check or the
-attribution.
+covered. A key issued in a term whose payment was refunded, for example,
+still works with the versions released during that term, but no license
+covers them (section 8.4). Using such a key is use your licenses do not
+cover, which section 20 lets you correct; it is not getting around the
+license key check or the attribution.
 
 ## 14. Your Documents
 
@@ -451,6 +488,9 @@ other work that the licensor makes available under these terms, in source or
 built form.
 
 A **product** can be a good or service, or a combination of them.
+
+A version of the software is **released** on the day the licensor publishes
+it as a release, the day that release carries (section 13.3).
 
 **You** refers to the individual or entity agreeing to these terms.
 

@@ -42,7 +42,16 @@ jobs:
   test:
     name: Rust tests
     runs-on: ubuntu-24.04
+    outputs:
+      released: ${{ steps.released.outputs.day }}
     steps:
+      # The day of the run, in UTC: the release date the engine is built with (build_release_date.rs), which a paid
+      # license key's term is compared with. A final release's run starts when the release is published, so it is the
+      # release's day. Taken in the first job, so a re-run of a later job keeps it.
+      - name: The release date
+        id: released
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
       # Run by hand, only on a release-candidate tag (see the top of this file).
       - name: Check a manual run is on an RC tag
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -97,6 +106,9 @@ jobs:
     name: Build artifacts
     needs: test
     runs-on: ubuntu-24.04
+    # The WASM, WASI and native builds carry the run's day as their release date.
+    env:
+      LPDF_RELEASE_DATE: ${{ needs.test.outputs.released }}
     steps:
       - uses: actions/checkout@v5
 

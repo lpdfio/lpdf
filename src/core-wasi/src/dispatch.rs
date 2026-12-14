@@ -27,7 +27,8 @@
 //!   `allow-signed` and `allow-restricted`, each off by default:
 //!   `{ "method": "split", "source": { "name": "a.pdf", "pdf": "…" }, "pieces": ["1", "2-last"] }`.
 //! - `check_license` reports what `key` is — `{ "status": "licensed", … }` — and takes no
-//!   `input`. `now` is the host's clock in seconds; without it expiry is not checked.
+//!   `input`. `now` is the host's clock in seconds; without it a Community key's expiry is not checked. A paid key's
+//!   term is compared with the day this build was released, which needs no clock.
 //! - `extract_invoice_data` reads the values of an invoice, `LCrossIndustryInvoice.extractInvoiceData`, and returns
 //!   `{ "data": …, "typed": [{ "at": ["lines", 0, "unit"], "type": "code", "name": "lines.unit" }, …] }`, or
 //!   `{ "error": "…" }`. It takes no `input`, but `invoice_xml`, the invoice as base64, and `invoice_map`, the text of

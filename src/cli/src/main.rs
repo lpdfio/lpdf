@@ -376,15 +376,22 @@ fn cmd_license(args: &[String]) {
 fn print_license_report(report: &lpdf::license::LicenseReport) {
     let status = report.status.code();
     println!("{:<10} {}  ({status})", "Status:", explain(status));
+    if report.status == lpdf::license::LicenseStatus::ReleasedAfterTerm {
+        println!("{:<10} released {}", "This lpdf:", lpdf::license::release_date());
+    }
 
     let Some(claims) = &report.claims else { return };
 
     println!("{:<10} {}", "Product:", claims.product);
     println!("{:<10} {}", "Tier:", claims.tier);
-    match claims.expires_iso() {
-        Some(expires) => println!("{:<10} {expires}", "Expires:"),
-        // Not "never": the key dies on the next major version instead of on a date.
-        None          => println!("{:<10} no date — valid for this major version", "Expires:"),
+    // A Community key ends by the clock; a paid key never does, and works on every lpdf released
+    // by the end of its term.
+    if let Some(expires) = claims.expires_iso() {
+        println!("{:<10} {expires}", "Expires:");
+    }
+    // The engine compares the term with the day a build was released, so the term's day is what it covers.
+    if let Some(covers) = claims.covers_iso() {
+        println!("{:<10} every lpdf released on or before {}", "Covers:", &covers[..10]);
     }
     if let Some(license) = &claims.license {
         println!("{:<10} {license}", "License:");
@@ -397,14 +404,15 @@ fn print_license_report(report: &lpdf::license::LicenseReport) {
 /// What each status means for the person holding the key — what will happen, and what to do.
 fn explain(status: &str) -> &'static str {
     match status {
-        "licensed"         => "Valid. PDFs render without the attribution line.",
-        "no_key"           => "No key given. PDFs render with the attribution line.",
-        "expired"          => "Past its date. Renew the license and generate a new key.",
-        "version_mismatch" => "Issued for a different major version of lpdf. Generate a new key.",
-        "wrong_product"    => "Issued for a different Codesense product.",
-        "unknown_key"      => "Signed by a key this build of lpdf does not trust. Check the key came from your portal account, and that this lpdf is not older than the key.",
-        "bad_signature"    => "The signature does not match the key's contents. It has been altered in transit.",
-        _                  => "Not a license key this engine can read.",
+        "licensed"            => "Valid. PDFs render without the attribution line.",
+        "no_key"              => "No key given. PDFs render with the attribution line.",
+        "expired"             => "Past its date. Renew the license and generate a new key.",
+        "released_after_term" => "This lpdf was released after the key's paid term ended. Renew the license and generate a new key, or use an lpdf released by then.",
+        "version_mismatch"    => "Issued for a different major version of lpdf. Generate a new key.",
+        "wrong_product"       => "Issued for a different Codesense product.",
+        "unknown_key"         => "Signed by a key this build of lpdf does not trust. Check the key came from your portal account, and that this lpdf is not older than the key.",
+        "bad_signature"       => "The signature does not match the key's contents. It has been altered in transit.",
+        _                     => "Not a license key this engine can read.",
     }
 }
 
@@ -699,7 +707,8 @@ fn print_license_help() {
     eprintln!("Usage: lpdf license <token> [--json]");
     eprintln!();
     eprintln!("Reports what this build of lpdf makes of a license key: whether it is valid, and");
-    eprintln!("which license and key it is. Exits 0 only when the key is valid here.");
+    eprintln!("which license and key it is. A paid key works on every lpdf released by the end of");
+    eprintln!("its term. Exits 0 only when the key is valid here.");
     eprintln!();
     eprintln!("Options:");
     eprintln!("  <token>       The license key (or set LPDF_LICENSE env var)");

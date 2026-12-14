@@ -6,29 +6,41 @@
 //!
 //! ## Token claims
 //!
-//! | Claim  | Type    | Required        | Description                                      |
-//! |--------|---------|-----------------|--------------------------------------------------|
-//! | `tier` | string  | all tiers       | `"community"`, `"professional"`, `"enterprise"` |
-//! | `v`    | integer | all tiers       | Major version the key was issued for             |
-//! | `exp`  | integer | community / pro | Unix timestamp; optional on enterprise tokens     |
-//! | `kid`  | string  | all tiers       | 16-char hex fingerprint of the signing key       |
+//! | Claim     | Type    | Required        | Description                                                   |
+//! |-----------|---------|-----------------|---------------------------------------------------------------|
+//! | `product` | string  | always          | The Codesense product the key was issued for: `"lpdf"`        |
+//! | `tier`    | string  | always          | `"community"`, `"professional"`, `"enterprise"`              |
+//! | `kid`     | string  | always          | 16-char hex fingerprint of the signing key                    |
+//! | `exp`     | integer | `exp` or `term` | Unix timestamp the key works until, by the host's clock       |
+//! | `term`    | integer | `exp` or `term` | Unix timestamp the paid term ended: the key works on every    |
+//! |           |         |                 | build released by then, whatever the clock says               |
+//! | `v`       | integer | no              | Major version the key was issued for                          |
+//! | `lno`     | string  | no              | The license number, `L-7K3M9Q`                                |
+//! | `kno`     | integer | no              | Which key this is on its license                              |
 //!
 //! ## Validation logic
 //!
-//! 1. Verify Ed25519 signature (using `kid` for direct key lookup if present).
-//! 2. Check `v == LPDF_MAJOR_VERSION` — all tiers; mismatch → [`LicenseStatus::VersionMismatch`].
-//! 3. Check `exp > now_unix` wherever `exp` is present → [`LicenseStatus::Expired`].
+//! 1. Verify Ed25519 signature (using `kid` for direct key lookup).
+//! 2. Check `product == "lpdf"` → [`LicenseStatus::WrongProduct`].
+//! 3. Check `v == LPDF_MAJOR_VERSION` wherever `v` is present → [`LicenseStatus::VersionMismatch`].
+//! 4. A key with neither `exp` nor `term` → [`LicenseStatus::Malformed`].
+//! 5. Check `exp >= now_unix` wherever `exp` is present → [`LicenseStatus::Expired`].
+//! 6. Check that this build was released by `term` wherever `term` is present →
+//!    [`LicenseStatus::ReleasedAfterTerm`].
 //!
-//! Expiry is gated on the **presence of the claim**, not on the tier. The portal
-//! decides a key's mode when it mints it, and `exp` records that decision; both
-//! sides then read the same signal instead of each hard-coding a list of tier
-//! names that has to be kept in step.
+//! Each check is gated on the **presence of its claim**, not on the tier. The
+//! portal decides a key's mode when it mints it, and the claims record that
+//! decision; both sides then read the same signal instead of each hard-coding a
+//! list of tier names that has to be kept in step. Today a Community key carries
+//! `exp` and `v`, and expires each year by the clock; a Professional or
+//! Enterprise key carries `term` and no `v`: a paid license keeps every version
+//! released during its term, whatever the major version, so a running
+//! deployment never stops, and a key is replaced only to run a version released
+//! after its term (the `LICENSE`, sections 8.4 and 13.3).
 //!
-//! An enterprise key may be either: dated, or version-locked with no `exp` at
-//! all, where the ongoing contract is the enforcement mechanism. Community and
-//! professional keys must always carry one. All keys, dated or not, become
-//! invalid on major version change — the customer generates a new key from the
-//! portal as part of their upgrade.
+//! The release date is built in, as `LPDF_MAJOR_VERSION` is: the release
+//! workflow passes the day of its run (`build_release_date.rs`). A clock the
+//! host sets back can keep an `exp` key working, but not a `term` key.
 //!
 //! ## Signing-key rotation
 //!
@@ -64,9 +76,12 @@ use ed25519_dalek::{Signature, VerifyingKey, Verifier};
 // See `build.rs` for rotation instructions and local development setup.
 include!(concat!(env!("OUT_DIR"), "/trusted_keys.rs"));
 
-// Major version embedded at compile time.  A key token's `v` claim must match
-// this value or validation fails for all tiers.
-// TODO: inject via build.rs reading LPDF_MAJOR_VERSION env var (same pattern as LPDF_PUBLIC_KEY).
+// The day this build was released, `RELEASE_DATE` and `RELEASE_UNIX`, injected at compile time from
+// `LPDF_RELEASE_DATE` by build.rs (`build_release_date.rs`): a key's `term` is compared with it.
+include!(concat!(env!("OUT_DIR"), "/release_date.rs"));
+
+// Major version embedded at compile time.  A key token's `v` claim, where it has one, must match
+// this value or validation fails.
 const LPDF_MAJOR_VERSION: u32 = 1;
 
 // The product this engine is.  Every Codesense product signs with its own key, so a foreign key
@@ -89,6 +104,9 @@ pub enum LicenseStatus {
     NoKey,
     /// Token carried a valid signature but has passed its `exp` timestamp.
     Expired,
+    /// Token is a paid key whose term ended before this build was released: it works on the
+    /// versions released by then, not on this one.
+    ReleasedAfterTerm,
     /// Token was issued for a different major version of lpdf.
     VersionMismatch,
     /// Token verified, but was issued for another Codesense product.
@@ -111,11 +129,15 @@ impl LicenseStatus {
     }
 
     /// Human-readable warning for conditions that indicate a bad token was
-    /// supplied.  Returns `None` for expected states (no key / expired).
+    /// supplied, or a key that a newer version of lpdf no longer takes.  Returns
+    /// `None` for expected states (no key / expired).
     pub fn warning(&self) -> Option<&'static str> {
         match self {
             LicenseStatus::VersionMismatch => {
                 Some("license key was issued for a different major version — generate a new key in the portal")
+            }
+            LicenseStatus::ReleasedAfterTerm => {
+                Some("license key's paid term ended before this version of lpdf was released — renew the license, or use a version released by then")
             }
             LicenseStatus::WrongProduct => {
                 Some("license key was issued for a different product — running in free mode")
@@ -143,6 +165,7 @@ impl LicenseStatus {
             LicenseStatus::Licensed(_)     => "licensed",
             LicenseStatus::NoKey           => "no_key",
             LicenseStatus::Expired         => "expired",
+            LicenseStatus::ReleasedAfterTerm => "released_after_term",
             LicenseStatus::VersionMismatch => "version_mismatch",
             LicenseStatus::WrongProduct    => "wrong_product",
             LicenseStatus::UnknownKey      => "unknown_key",
@@ -162,8 +185,11 @@ pub struct LicenseClaims {
     pub product: String,
     /// `community`, `professional` or `enterprise`.
     pub tier: String,
-    /// Expiry, Unix seconds.  `None` on a version-locked enterprise key.
+    /// Expiry by the clock, Unix seconds.  `None` on a paid key, which has a `term` instead.
     pub exp: Option<i64>,
+    /// The end of the paid term the key was issued in, Unix seconds: it works on every build
+    /// released by then.  `None` on a key dated by `exp`.
+    pub term: Option<i64>,
     /// The license number, as the customer reads it: `L-7K3M9Q`.  `None` on keys minted before
     /// the portal carried it.
     pub license: Option<String>,
@@ -174,10 +200,15 @@ pub struct LicenseClaims {
 impl LicenseClaims {
     /// `exp` as a date a person can read: `2027-09-19T00:00:00Z`.
     ///
-    /// `None` on a version-locked enterprise key, which carries no date at all — that is a
-    /// different thing from a key whose date happens to be in the past.
+    /// `None` on a paid key, which the clock doesn't end — that is a different thing from a key
+    /// whose date happens to be in the past.
     pub fn expires_iso(&self) -> Option<String> {
         self.exp.map(iso8601_utc)
+    }
+
+    /// `term` as a date a person can read: the key covers every build released by then.
+    pub fn covers_iso(&self) -> Option<String> {
+        self.term.map(iso8601_utc)
     }
 }
 
@@ -209,7 +240,8 @@ impl From<LicenseStatus> for LicenseReport {
 /// Check `token` against the embedded public key.
 ///
 /// `now_unix` is the current Unix timestamp in seconds, supplied by the host
-/// (WASM/WASI have no system clock).  Pass `0` to skip expiry checking.
+/// (WASM/WASI have no system clock).  Pass `0` to skip expiry checking.  A
+/// paid key's `term` is compared with this build's release date, not the clock.
 ///
 /// An empty `token` returns [`LicenseStatus::NoKey`] immediately.  An invalid
 /// or malformed token always falls back to free mode (PDF still renders) and
@@ -225,6 +257,24 @@ pub fn check(token: &str, now_unix: i64) -> LicenseStatus {
 /// API, where the caller is a person asking what a key is rather than a renderer deciding
 /// whether to draw the attribution line.
 pub fn report(token: &str, now_unix: i64) -> LicenseReport {
+    report_with(token, now_unix, RELEASE_UNIX, TRUSTED_KEYS_WITH_KID)
+}
+
+/// The day this build was released, `YYYY-MM-DD` in UTC, which a paid key's `term` is compared
+/// with: the release workflow's run, or the day a build that sets none was built.
+#[allow(dead_code, reason = "only the command line asks, and the WASI binary and the native library have none")]
+pub fn release_date() -> &'static str {
+    RELEASE_DATE
+}
+
+/// [`report`] for a build released at `released_unix`, the start of its release day, that trusts
+/// the keys of `trusted_keys`: the tests' way to set a date and a signing key of their own.
+fn report_with(
+    token: &str,
+    now_unix: i64,
+    released_unix: i64,
+    trusted_keys: &[([u8; 8], [u8; 32])],
+) -> LicenseReport {
     if token.is_empty() {
         return LicenseReport::from(LicenseStatus::NoKey);
     }
@@ -275,7 +325,7 @@ pub fn report(token: &str, now_unix: i64) -> LicenseReport {
 
     // A build with no keys compiled in trusts nothing, which is the same answer as a `kid` that
     // matches none of them: this engine cannot vouch for the key that signed this token.
-    let trusted_key = TRUSTED_KEYS_WITH_KID.iter().find(|(fp, _)| *fp == kid);
+    let trusted_key = trusted_keys.iter().find(|(fp, _)| *fp == kid);
     let Some((_, key_bytes)) = trusted_key else {
         return LicenseReport::from(LicenseStatus::UnknownKey);
     };
@@ -292,9 +342,13 @@ pub fn report(token: &str, now_unix: i64) -> LicenseReport {
     }
 
     // ── Parse trusted claims (signature verified) ────────────────────────────
-    let ver = match claims["v"].as_u64() {
-        Some(n) => n as u32,
-        None    => return LicenseReport::from(LicenseStatus::Malformed),
+    // `v` is optional, but a `v` that isn't a whole number is a portal bug, not a key without one.
+    let version = match &claims["v"] {
+        serde_json::Value::Null => None,
+        v => match v.as_u64().and_then(|n| u32::try_from(n).ok()) {
+            Some(n) => Some(n),
+            None    => return LicenseReport::from(LicenseStatus::Malformed),
+        },
     };
     let tier = match claims["tier"].as_str() {
         Some(s) => s.to_string(),
@@ -311,6 +365,7 @@ pub fn report(token: &str, now_unix: i64) -> LicenseReport {
         product,
         tier,
         exp:     claims["exp"].as_i64(),
+        term:    claims["term"].as_i64(),
         license: claims["lno"].as_str().map(str::to_string),
         key:     claims["kno"].as_i64(),
     };
@@ -321,13 +376,9 @@ pub fn report(token: &str, now_unix: i64) -> LicenseReport {
         return LicenseReport::new(LicenseStatus::WrongProduct, details);
     }
 
-    // ── Version check — all tiers ────────────────────────────────────────────
-    if ver != LPDF_MAJOR_VERSION {
-        return LicenseReport::new(LicenseStatus::VersionMismatch, details);
-    }
-
-    // ── Expiry check — presence-gated, every tier ────────────────────────────
-    if let Some(status) = expiry_status(&details.tier, details.exp, now_unix) {
+    // ── Version and dates — each presence-gated, every tier ──────────────────
+    let dates = KeyDates { version, exp: details.exp, term: details.term };
+    if let Some(status) = dates.status(now_unix, released_unix) {
         return LicenseReport::new(status, details);
     }
 
@@ -335,28 +386,49 @@ pub fn report(token: &str, now_unix: i64) -> LicenseReport {
     LicenseReport::new(LicenseStatus::Licensed(tier), details)
 }
 
-/// A token's date standing, from its tier and its `exp` claim.
-///
-/// `exp` is enforced wherever it appears, whatever the tier: the claim itself is the
-/// discriminator, so the engine and the portal that mints the key agree by construction
-/// rather than by both hard-coding the same list of tier names. Gating on the tier instead
-/// meant an enterprise key could carry a date that nothing checked.
-///
-/// Only enterprise may omit `exp` — those keys are version-locked and the contract governs
-/// date-based use. A community or professional token without one stays [`Malformed`] rather
-/// than becoming perpetual, which is what keeps a portal bug from minting a key that never
-/// lapses. Claims are signed, so this is an integrity check, not a defence against tampering.
-///
-/// `now_unix` of `0` means "no clock" — WASM and WASI have no system time — and skips the
-/// comparison rather than treating every key as expired.
-///
-/// Split out from [`check`] so the rules can be tested without a signed token.
-fn expiry_status(tier: &str, exp: Option<i64>, now_unix: i64) -> Option<LicenseStatus> {
-    match exp {
-        Some(exp) if now_unix > 0 && now_unix > exp => Some(LicenseStatus::Expired),
-        Some(_) => None,
-        None if tier.eq_ignore_ascii_case("enterprise") => None,
-        None => Some(LicenseStatus::Malformed),
+/// The claims of a verified token that say how long it works.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct KeyDates {
+    version: Option<u32>,
+    exp:     Option<i64>,
+    term:    Option<i64>,
+}
+
+impl KeyDates {
+    /// What keeps the key from working on this build, if anything: a `v` of another major
+    /// version, an `exp` the clock has passed, or a `term` that ended before the build was
+    /// released.
+    ///
+    /// Each claim is enforced wherever it appears, whatever the tier: the claim itself is the
+    /// discriminator, so the engine and the portal that mints the key agree by construction
+    /// rather than by both hard-coding the same list of tier names.
+    ///
+    /// A token with neither `exp` nor `term` stays [`Malformed`] rather than becoming perpetual,
+    /// which is what keeps a portal bug from minting a key that never lapses. Claims are signed,
+    /// so this is an integrity check, not a defence against tampering.
+    ///
+    /// `now_unix` of `0` means "no clock" — WASM and WASI have no system time — and skips the
+    /// `exp` comparison rather than treating every key as expired. `term` needs no clock:
+    /// `released_unix` is the start of the build's release day, so a build released on the day
+    /// the term ends is one of the term's.
+    ///
+    /// Split out from [`report`] so the rules can be tested without a signed token.
+    ///
+    /// [`Malformed`]: LicenseStatus::Malformed
+    fn status(self, now_unix: i64, released_unix: i64) -> Option<LicenseStatus> {
+        if self.version.is_some_and(|v| v != LPDF_MAJOR_VERSION) {
+            return Some(LicenseStatus::VersionMismatch);
+        }
+        if self.exp.is_none() && self.term.is_none() {
+            return Some(LicenseStatus::Malformed);
+        }
+        if self.exp.is_some_and(|exp| now_unix > 0 && now_unix > exp) {
+            return Some(LicenseStatus::Expired);
+        }
+        if self.term.is_some_and(|term| released_unix > term) {
+            return Some(LicenseStatus::ReleasedAfterTerm);
+        }
+        None
     }
 }
 
@@ -365,20 +437,25 @@ fn expiry_status(tier: &str, exp: Option<i64>, now_unix: i64) -> Option<LicenseS
 ///
 /// ```json
 /// { "status": "licensed", "product": "lpdf", "tier": "professional",
-///   "expires": "2027-09-19T00:00:00Z", "license": "L-7K3M9Q", "key": 3 }
+///   "covers": "2027-09-19T00:00:00Z", "license": "L-7K3M9Q", "key": 3 }
 /// ```
 ///
 /// `status` is always present ([`LicenseStatus::code`]).  The rest appears only once the
-/// signature verified, so `expired` and `version_mismatch` still name their license while
-/// `unknown_key`, `bad_signature` and `malformed` say nothing further — there is nothing
+/// signature verified, so `expired` and `released_after_term` still name their license while
+/// `unknown_key`, `bad_signature` and most `malformed` say nothing further — there is nothing
 /// trustworthy in them to say.  Fields the token does not carry are omitted rather than
-/// reported as null.
+/// reported as null: `expires` appears only on a key the clock ends, and `covers`, the end of
+/// its term, which every build released by then takes, only on a paid key.
 ///
 /// Deliberately absent: the `kid`, and the keys this build trusts.  Neither is secret — the
 /// trusted public keys ship inside every binary, and `kid` is a claim anyone can read by
 /// decoding the token — but the answer stays as narrow as the question.
 pub fn report_json(token: &str, now_unix: i64) -> String {
-    let report = report(token, now_unix);
+    json_of(report(token, now_unix))
+}
+
+/// A report written as [`report_json`] answers it.
+fn json_of(report: LicenseReport) -> String {
 
     // Assembled in reading order — the verdict, then what the key is — rather than through a
     // serde_json map, which sorts its keys and would put `expires` before `status`. Order means
@@ -389,13 +466,18 @@ pub fn report_json(token: &str, now_unix: i64) -> String {
 
     if let Some(claims) = report.claims {
         let expires = claims.expires_iso();
+        let covers = claims.covers_iso();
 
         fields.push(("product", claims.product.into()));
         fields.push(("tier", claims.tier.into()));
-        // Absent claims are left out rather than reported as null: a version-locked key has no
-        // date, and a key minted before license numbers existed carries no license at all.
+        // Absent claims are left out rather than reported as null: a paid key has no `expires`,
+        // a Community key no `covers`, and a key minted before license numbers existed carries
+        // no license at all.
         if let Some(expires) = expires {
             fields.push(("expires", expires.into()));
+        }
+        if let Some(covers) = covers {
+            fields.push(("covers", covers.into()));
         }
         if let Some(license) = claims.license {
             fields.push(("license", license.into()));
@@ -536,10 +618,11 @@ mod tests {
     /// changing the envelope now fails the other side's build.
     ///
     /// The keys embedded in a build come from `LPDF_PUBLIC_KEY`, so this verifies against the
-    /// token's own key — RFC 8032 test vector 1 — rather than through [`report`].
+    /// token's own key — RFC 8032 test vector 1 — rather than through [`report`]: first by hand,
+    /// then through [`report_with`] trusting that key alone.
     #[test]
     fn the_portals_golden_token_verifies_under_this_engines_convention() {
-        const TOKEN: &str = "eyJwcm9kdWN0IjoibHBkZiIsImZtdCI6MSwidGllciI6InByb2Zlc3Npb25hbCIsInYiOjEsImV4cCI6MTc5MDgxMjgwMCwia2lkIjoiMjFmZTMxZGZhMTU0YTI2MSIsImxubyI6IkwtN0szTTlRIiwia25vIjozfQ.Aeh_m5DHcqFLRv6B8RYSApzIQVMLMjhPJu0SDs5TLOzREF4sgXY4McZDYJumqhMMa7G0Ieak_HPWaFFRD0ZfDg";
+        const TOKEN: &str = "eyJwcm9kdWN0IjoibHBkZiIsImZtdCI6MSwidGllciI6InByb2Zlc3Npb25hbCIsInRlcm0iOjE3OTA4MTI4MDAsImtpZCI6IjIxZmUzMWRmYTE1NGEyNjEiLCJsbm8iOiJMLTdLM005USIsImtubyI6M30.RvTtTcDT_s-XKU2ixSvS-vM2gRoy8pr97Su8HJA4CdeO09-L8Mmvjd7kPnN814KIKPctqfywRPSt749gvDOfCA";
         const PUBLIC_KEY: &str = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 
         let (payload_b64, sig_b64) = TOKEN.split_once('.').expect("golden token has a dot");
@@ -559,6 +642,17 @@ mod tests {
         assert_eq!(claims["product"], "lpdf");
         assert_eq!(claims["lno"], "L-7K3M9Q");
         assert_eq!(claims["kno"], 3);
+
+        // A paid key: the term's end, 2026-10-01 00:00 UTC, and no major version. With the clock
+        // past that day, it still covers a build released on it, and no later one.
+        const TERM_ENDS: i64 = 1_790_812_800;
+        assert_eq!(claims["term"], TERM_ENDS);
+        assert!(claims.get("v").is_none());
+        let trusted = test_trusted_keys();
+        assert_eq!(report_with(TOKEN, NOW, TERM_ENDS, &trusted).status,
+            LicenseStatus::Licensed("professional".into()));
+        assert_eq!(report_with(TOKEN, NOW, TERM_ENDS + DAY, &trusted).status,
+            LicenseStatus::ReleasedAfterTerm);
     }
 
     fn decode_hex(s: &str) -> Vec<u8> {
@@ -592,44 +686,189 @@ mod tests {
         assert_eq!(check(&token, 0), LicenseStatus::Malformed);
     }
 
-    // ── Expiry rules ─────────────────────────────────────────────────────────
+    // ── Dates ────────────────────────────────────────────────────────────────
     // The surrounding verification needs a real signature to exercise, so these go through
-    // `expiry_status` directly. `NOW` is an arbitrary clock reading, `EXP` an hour earlier.
+    // `KeyDates::status` directly. `NOW` is an arbitrary clock reading; `RELEASED` the start of a
+    // build's release day, a week before it.
     const NOW: i64 = 1_800_000_000;
-    const EXP: i64 = NOW - 3_600;
+    const DAY: i64 = 86_400;
+    const RELEASED: i64 = (NOW / DAY - 7) * DAY;
 
-    #[test]
-    fn a_dated_enterprise_key_expires_like_any_other() {
-        // The whole point of the change: this used to return Licensed for ever.
-        assert_eq!(expiry_status("enterprise", Some(EXP), NOW), Some(LicenseStatus::Expired));
+    /// A Community key: dated by the clock, issued for this major version.
+    fn community(exp: i64) -> KeyDates {
+        KeyDates { version: Some(LPDF_MAJOR_VERSION), exp: Some(exp), term: None }
+    }
+
+    /// A paid key: its term's end, and no major version.
+    fn paid(term: i64) -> KeyDates {
+        KeyDates { version: None, exp: None, term: Some(term) }
     }
 
     #[test]
-    fn an_enterprise_key_with_no_date_is_version_locked_not_expired() {
-        assert_eq!(expiry_status("enterprise", None, NOW), None);
+    fn a_community_key_works_until_its_date_by_the_clock() {
+        assert_eq!(community(NOW + 3_600).status(NOW, RELEASED), None);
+        assert_eq!(community(NOW - 3_600).status(NOW, RELEASED), Some(LicenseStatus::Expired));
     }
 
     #[test]
-    fn a_community_or_pro_key_with_no_date_stays_malformed() {
-        // Not perpetual: a portal bug that dropped `exp` must not mint a key that never lapses.
-        assert_eq!(expiry_status("community", None, NOW), Some(LicenseStatus::Malformed));
-        assert_eq!(expiry_status("professional", None, NOW), Some(LicenseStatus::Malformed));
+    fn a_community_key_of_another_major_version_is_refused() {
+        let key = KeyDates { version: Some(LPDF_MAJOR_VERSION + 1), ..community(NOW + 3_600) };
+        assert_eq!(key.status(NOW, RELEASED), Some(LicenseStatus::VersionMismatch));
     }
 
     #[test]
-    fn a_key_still_inside_its_term_passes() {
-        assert_eq!(expiry_status("professional", Some(NOW + 3_600), NOW), None);
+    fn a_paid_key_works_on_a_build_released_during_its_term_whatever_the_clock() {
+        let key = paid(RELEASED + 30 * DAY);
+        assert_eq!(key.status(NOW, RELEASED), None);
+        // Years after the term: a running deployment never stops.
+        assert_eq!(key.status(NOW + 3 * 365 * DAY, RELEASED), None);
+        // A clock set back changes nothing either.
+        assert_eq!(key.status(RELEASED - 365 * DAY, RELEASED), None);
+    }
+
+    #[test]
+    fn a_paid_key_is_refused_by_a_build_released_after_its_term_whatever_the_clock() {
+        let key = paid(RELEASED - DAY);
+        assert_eq!(key.status(NOW, RELEASED), Some(LicenseStatus::ReleasedAfterTerm));
+        // Setting the clock back to inside the term doesn't help: the build's date is built in.
+        assert_eq!(key.status(RELEASED - 30 * DAY, RELEASED), Some(LicenseStatus::ReleasedAfterTerm));
+        assert_eq!(key.status(0, RELEASED), Some(LicenseStatus::ReleasedAfterTerm));
+    }
+
+    #[test]
+    fn a_build_released_on_the_day_the_term_ends_is_one_of_the_terms() {
+        // `RELEASED` is the start of the release day, and a term ends at some time of its day.
+        assert_eq!(paid(RELEASED).status(NOW, RELEASED), None);
+        assert_eq!(paid(RELEASED + DAY - 1).status(NOW, RELEASED), None);
+        assert_eq!(paid(RELEASED - 1).status(NOW, RELEASED), Some(LicenseStatus::ReleasedAfterTerm));
+    }
+
+    #[test]
+    fn a_paid_key_carries_no_major_version_and_works_on_any() {
+        // A 2.0 released during the term is one of the term's versions.
+        assert_eq!(paid(RELEASED + DAY).status(NOW, RELEASED), None);
+    }
+
+    #[test]
+    fn a_major_version_is_checked_only_on_a_key_that_carries_one() {
+        let key = KeyDates { version: Some(LPDF_MAJOR_VERSION + 1), ..paid(RELEASED + DAY) };
+        assert_eq!(key.status(NOW, RELEASED), Some(LicenseStatus::VersionMismatch));
+    }
+
+    #[test]
+    fn a_key_with_no_date_at_all_stays_malformed() {
+        // Not perpetual: a portal bug that dropped both dates must not mint a key that never lapses.
+        let key = KeyDates { version: Some(LPDF_MAJOR_VERSION), exp: None, term: None };
+        assert_eq!(key.status(NOW, RELEASED), Some(LicenseStatus::Malformed));
+        assert_eq!(KeyDates { version: None, ..key }.status(NOW, RELEASED), Some(LicenseStatus::Malformed));
     }
 
     #[test]
     fn expiry_is_skipped_when_the_host_has_no_clock() {
         // WASM and WASI pass 0; a past date must not fail there.
-        assert_eq!(expiry_status("community", Some(EXP), 0), None);
+        assert_eq!(community(NOW - 3_600).status(0, RELEASED), None);
     }
 
     #[test]
-    fn the_tier_name_is_matched_case_insensitively() {
-        assert_eq!(expiry_status("Enterprise", None, NOW), None);
+    fn a_key_with_both_dates_must_pass_both() {
+        let key = KeyDates { version: None, exp: Some(NOW + 3_600), term: Some(RELEASED - DAY) };
+        assert_eq!(key.status(NOW, RELEASED), Some(LicenseStatus::ReleasedAfterTerm));
+        let key = KeyDates { version: None, exp: Some(NOW - 3_600), term: Some(RELEASED + DAY) };
+        assert_eq!(key.status(NOW, RELEASED), Some(LicenseStatus::Expired));
+    }
+
+    #[test]
+    fn the_build_knows_its_release_day() {
+        // A day written YYYY-MM-DD, whose start is RELEASE_UNIX.
+        assert_eq!(RELEASE_UNIX % DAY, 0);
+        assert_eq!(iso8601_utc(RELEASE_UNIX), format!("{RELEASE_DATE}T00:00:00Z"));
+        assert_eq!(release_date(), RELEASE_DATE);
+    }
+
+    // ── Signed tokens ────────────────────────────────────────────────────────
+    // The whole path, from a token signed with RFC 8032's test vector 1, which these tests trust
+    // in place of the keys the build embeds.
+    const TEST_SEED: &str = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
+
+    fn test_key() -> ed25519_dalek::SigningKey {
+        let seed: [u8; 32] = decode_hex(TEST_SEED).try_into().expect("32-byte seed");
+        ed25519_dalek::SigningKey::from_bytes(&seed)
+    }
+
+    fn test_trusted_keys() -> Vec<([u8; 8], [u8; 32])> {
+        use sha2::{Digest, Sha256};
+        let public = test_key().verifying_key().to_bytes();
+        let mut fingerprint = [0u8; 8];
+        fingerprint.copy_from_slice(&Sha256::digest(public)[..8]);
+        vec![(fingerprint, public)]
+    }
+
+    /// A token signed with the test key, with `kid` added to `claims`.
+    fn signed(claims: serde_json::Value) -> String {
+        use ed25519_dalek::Signer;
+        let mut claims = claims;
+        let fingerprint = test_trusted_keys()[0].0;
+        claims["kid"] = fingerprint.iter().map(|b| format!("{b:02x}")).collect::<String>().into();
+        let payload = serde_json::to_vec(&claims).expect("claims serialise");
+        let signature = test_key().sign(&payload);
+        format!("{}.{}", URL_SAFE_NO_PAD.encode(payload), URL_SAFE_NO_PAD.encode(signature.to_bytes()))
+    }
+
+    fn report_of(token: &str, now_unix: i64) -> LicenseReport {
+        report_with(token, now_unix, RELEASED, &test_trusted_keys())
+    }
+
+    fn paid_token(term: i64) -> String {
+        signed(serde_json::json!({
+            "product": "lpdf", "fmt": 1, "tier": "professional", "term": term, "lno": "L-7K3M9Q", "kno": 3,
+        }))
+    }
+
+    #[test]
+    fn a_signed_paid_key_reports_the_end_of_its_term_as_what_it_covers() {
+        let report = report_of(&paid_token(RELEASED + DAY), NOW);
+        assert_eq!(report.status, LicenseStatus::Licensed("professional".into()));
+        assert_eq!(
+            json_of(report),
+            format!(r#"{{"status":"licensed","product":"lpdf","tier":"professional","covers":"{}","license":"L-7K3M9Q","key":3}}"#,
+                iso8601_utc(RELEASED + DAY)),
+        );
+    }
+
+    #[test]
+    fn a_signed_paid_key_on_a_later_build_is_released_after_term_and_still_names_its_license() {
+        for now in [RELEASED - 365 * DAY, NOW, 0] {
+            let report = report_of(&paid_token(RELEASED - DAY), now);
+            assert_eq!(report.status, LicenseStatus::ReleasedAfterTerm, "clock at {now}");
+            assert_eq!(
+                json_of(report),
+                format!(r#"{{"status":"released_after_term","product":"lpdf","tier":"professional","covers":"{}","license":"L-7K3M9Q","key":3}}"#,
+                    iso8601_utc(RELEASED - DAY)),
+            );
+        }
+    }
+
+    #[test]
+    fn a_signed_community_key_expires_by_the_clock() {
+        let token = signed(serde_json::json!({ "product": "lpdf", "tier": "community", "v": 1, "exp": NOW }));
+        assert_eq!(report_of(&token, NOW - 1).status, LicenseStatus::Licensed("community".into()));
+        assert_eq!(report_of(&token, NOW + 1).status, LicenseStatus::Expired);
+        assert_eq!(
+            json_of(report_of(&token, NOW + 1)),
+            format!(r#"{{"status":"expired","product":"lpdf","tier":"community","expires":"{}"}}"#, iso8601_utc(NOW)),
+        );
+    }
+
+    #[test]
+    fn a_signed_key_whose_v_is_not_a_whole_number_is_malformed() {
+        let token = signed(serde_json::json!({ "product": "lpdf", "tier": "professional", "v": "1", "term": NOW }));
+        assert_eq!(report_of(&token, NOW).status, LicenseStatus::Malformed);
+    }
+
+    #[test]
+    fn a_signed_key_of_another_product_is_wrong_product_before_its_dates() {
+        let token = signed(serde_json::json!({ "product": "authstack", "tier": "professional", "term": 1 }));
+        assert_eq!(report_of(&token, NOW).status, LicenseStatus::WrongProduct);
     }
 
     #[test]
@@ -640,6 +879,7 @@ mod tests {
 
     #[test]
     fn every_bad_token_state_has_a_warning() {
+        assert!(LicenseStatus::ReleasedAfterTerm.warning().is_some());
         assert!(LicenseStatus::UnknownKey.warning().is_some());
         assert!(LicenseStatus::BadSignature.warning().is_some());
         assert!(LicenseStatus::WrongProduct.warning().is_some());
