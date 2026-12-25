@@ -1,10 +1,10 @@
 # Lpdf License
 
-Version of 2026-12-24
+Version of 2026-12-25
 
 Required Notice: Copyright © 2026 Codesense LLC (https://lpdf.io)
 
-<https://lpdf.io/license/2026-12-24/>
+<https://lpdf.io/license/2026-12-25/>
 
 License inquiries: license@lpdf.io
 
@@ -158,8 +158,8 @@ entities and for any use the paid license made a permitted purpose, new
 products included, whatever your company's revenue is later. A version
 released after that day, a patch to an earlier version included, needs a
 paid license in effect. The license keys issued under the paid license count
-as issued under the license you keep, and you may go on generating keys
-under it (section 13.3). Like your other licenses, it ends under section 20.
+as issued under the license you keep, which keeps the key of its last paid
+term (section 13.3). Like your other licenses, it ends under section 20.
 
 For example, you buy a Professional license while version 1.13 is current,
 and version 1.19 is released during its term. If you do not renew it, you
@@ -315,20 +315,20 @@ any use.
 
 - **Community:** keys are issued for a term of one year and work until 7
   days after it ends, with the major version of the software they were
-  issued for. You may generate new keys free of charge
-  for as long as section 7 covers your use in production, or would cover it
-  if you had any, the grace periods of section 8.3 included; section 7.5
-  alone does not make you eligible.
+  issued for. The licensor issues them free of charge, through its portal:
+  one when you take the Community license, a new one each time you renew
+  your Community key there for another year, and one when a new major
+  version begins. It does so for as long as section 7 covers your use in
+  production, or would cover it if you had any, the grace periods of
+  section 8.3 included; section 7.5 alone does not make you eligible.
 - **Professional and Enterprise:** keys carry the last day of the
   subscription term in which they were issued, and work for good with every
   version of the software released no later than that day, whatever the date
   when they are used. A version released after that day needs a key issued
-  in a later term. You may generate new keys while the subscription is paid,
-  and keys generated after a renewal carry the last day of the new term.
-  After the subscription ends, you may go on generating keys under the
-  license that section 8.4 lets you keep, unless the payment for its last
-  term was refunded or reversed; they carry the last day of its last paid
-  term.
+  in a later term. The licensor issues a key through its portal when you
+  buy the license and at each renewal payment, carrying the last day of the
+  term that payment starts. After the subscription ends, the license that
+  section 8.4 lets you keep holds the key issued in its last paid term.
 
 Each release of the software carries the day it was released, and compares
 a Professional or Enterprise key's day with it, not with the clock. A major
@@ -438,8 +438,8 @@ The licensor may publish new versions of these terms, each with the date it
 takes effect under its title, and each at its own URL, which stays
 published. Each release of the software comes with the version of these
 terms that is in effect when it is released. When you renew a paid license,
-or generate a license key, after a new version takes effect, your licenses
-are under the new version from then on.
+or renew your Community key in the licensor's portal, after a new version
+takes effect, your licenses are under the new version from then on.
 
 ## 24. Governing Law and Disputes
 
