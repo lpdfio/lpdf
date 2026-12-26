@@ -409,9 +409,9 @@ fn explain(status: &str) -> &'static str {
     match status {
         "licensed"            => "Valid. PDFs render without the attribution line.",
         "no_key"              => "No key given. PDFs render with the attribution line.",
-        "expired"             => "Past its date. Renew the license and generate a new key.",
-        "released_after_term" => "This lpdf was released after the key's paid term ended. Renew the license and generate a new key, or use an lpdf released by then.",
-        "version_mismatch"    => "Issued for a different major version of lpdf. Generate a new key.",
+        "expired"             => "Past its date. Renew the license and copy its new key from the portal.",
+        "released_after_term" => "This lpdf was released after the key's paid term ended. Renew the license and copy its new key from the portal, or use an lpdf released by then.",
+        "version_mismatch"    => "Issued for a different major version of lpdf. Copy the license's current key from the portal.",
         "wrong_product"       => "Issued for a different Codesense product.",
         "unknown_key"         => "Signed by a key this build of lpdf does not trust. Check the key came from your portal account, and that this lpdf is not older than the key.",
         "bad_signature"       => "The signature does not match the key's contents. It has been altered in transit.",

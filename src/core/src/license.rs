@@ -134,7 +134,7 @@ impl LicenseStatus {
     pub fn warning(&self) -> Option<&'static str> {
         match self {
             LicenseStatus::VersionMismatch => {
-                Some("license key was issued for a different major version — generate a new key in the portal")
+                Some("license key was issued for a different major version — copy the license's current key from the portal")
             }
             LicenseStatus::ReleasedAfterTerm => {
                 Some("license key's paid term ended before this version of lpdf was released — renew the license, or use a version released by then")
